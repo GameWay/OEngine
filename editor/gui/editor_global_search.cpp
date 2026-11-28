@@ -424,8 +424,8 @@ void EditorGlobalSearch::_open_selected() {
 	dialog->hide();
 	if (entry.line >= 0 || entry.category == SCRIPTS) {
 		Ref<Script> script = ResourceLoader::load(entry.path);
-		if (script.is_valid()) {
-			ScriptEditor::get_singleton()->edit(script, entry.line, 0);
+		if (script.is_valid() && ScriptEditor::get_singleton()->edit(script, entry.line, 0)) {
+			ScriptEditor::get_singleton()->focus_editor();
 		}
 	} else if (ResourceLoader::exists(entry.path) || ScriptEditor::get_singleton()->get_script_container()->can_open_file(entry.path)) {
 		// Unlike the plugin, the engine can open supported plain text files too.
