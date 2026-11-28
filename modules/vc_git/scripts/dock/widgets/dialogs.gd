@@ -21,7 +21,7 @@ static func error(parent: Node, title: String, message: String) -> void:
 
 ## "Show in Console" on an error dialog while the git command that just failed is there; a reused dialog gets it shown or hidden again.
 static func add_console_button(dialog: AcceptDialog) -> void:
-	var button: Button = dialog.get_meta(CONSOLE_ACTION, null)
+	var button: Button = dialog.get_meta(CONSOLE_ACTION) if dialog.has_meta(CONSOLE_ACTION) else null
 	if button == null:
 		button = dialog.add_button("Show in Console", true, CONSOLE_ACTION)
 		dialog.set_meta(CONSOLE_ACTION, button)
