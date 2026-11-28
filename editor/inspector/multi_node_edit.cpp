@@ -35,6 +35,7 @@
 #include "core/object/class_db.h"
 #include "editor/editor_node.h"
 #include "editor/editor_undo_redo_manager.h"
+#include "editor/inspector/editor_inspector.h"
 #include "scene/property_utils.h"
 
 bool MultiNodeEdit::_set(const StringName &p_name, const Variant &p_value) {
@@ -231,23 +232,20 @@ String MultiNodeEdit::_get_editor_name() const {
 }
 
 bool MultiNodeEdit::_property_can_revert(const StringName &p_name) const {
-	Node *es = EditorNode::get_singleton()->get_edited_scene();
-	if (!es) {
+	Node *scene = EditorNode::get_singleton()->get_edited_scene();
+	if (!scene) {
 		return false;
 	}
-
-	if (ClassDB::has_property(get_edited_class_name(), p_name)) {
-		for (const NodePath &E : nodes) {
-			Node *node = es->get_node_or_null(E);
-			if (node) {
+	for (const NodePath &path : nodes) {
+		Node *node = scene->get_node_or_null(path);
+		bool valid = false;
+		if (node) {
+			EditorPropertyRevert::get_property_revert_value(node, _node_property(p_name), &valid);
+			if (valid) {
 				return true;
 			}
 		}
-
-		return false;
 	}
-
-	// Don't show the revert button if the edited class doesn't have the property.
 	return false;
 }
 
@@ -263,20 +261,119 @@ bool MultiNodeEdit::_property_get_revert(const StringName &p_name, Variant &r_pr
 			continue;
 		}
 
-		// Check if property can revert before using class default.
-		if (node->property_can_revert(p_name)) {
-			r_property = node->property_get_revert(p_name);
-		} else {
-			bool is_valid = false;
-			r_property = PropertyUtils::get_property_default_value(node, p_name, &is_valid);
-			if (!is_valid) {
-				r_property = ClassDB::class_get_default_property_value(node->get_class_name(), p_name);
-			}
+		bool valid = false;
+		r_property = EditorPropertyRevert::get_property_revert_value(node, _node_property(p_name), &valid);
+		if (!valid) {
+			continue;
 		}
 		return true;
 	}
 
 	return false;
+}
+
+StringName MultiNodeEdit::_node_property(const StringName &p_name) {
+	String name = p_name;
+	if (name == "scripts") {
+		return SNAME("script");
+	}
+	if (name.begins_with("Metadata/")) {
+		return name.replace_first("Metadata/", "metadata/");
+	}
+	return p_name;
+}
+
+Array MultiNodeEdit::get_property_values(const StringName &p_property) const {
+	Array values;
+	Node *scene = EditorNode::get_singleton()->get_edited_scene();
+	if (!scene) {
+		return values;
+	}
+	for (const NodePath &path : nodes) {
+		Node *node = scene->get_node_or_null(path);
+		if (node) {
+			bool valid = false;
+			Variant value = node->get(_node_property(p_property), &valid);
+			if (valid) {
+				values.push_back(value);
+			}
+		}
+	}
+	return values;
+}
+
+String MultiNodeEdit::get_property_values_tooltip(const StringName &p_property) const {
+	String tooltip;
+	Node *scene = EditorNode::get_singleton()->get_edited_scene();
+	if (!scene) {
+		return tooltip;
+	}
+	for (const NodePath &path : nodes) {
+		Node *node = scene->get_node_or_null(path);
+		if (!node) {
+			continue;
+		}
+		bool valid = false;
+		Variant value = node->get(_node_property(p_property), &valid);
+		if (!valid) {
+			continue;
+		}
+		String text = value.get_construct_string();
+		if (value.get_type() == Variant::OBJECT) {
+			Ref<Resource> resource = value;
+			if (resource.is_valid() && !resource->get_path().is_empty()) {
+				text = resource->get_path();
+			}
+		}
+		if (!tooltip.is_empty()) {
+			tooltip += "\n";
+		}
+		tooltip += vformat("%s: %s", path, text);
+	}
+	return tooltip;
+}
+
+bool MultiNodeEdit::can_revert_property(const StringName &p_property) const {
+	Node *scene = EditorNode::get_singleton()->get_edited_scene();
+	if (!scene) {
+		return false;
+	}
+	for (const NodePath &path : nodes) {
+		Node *node = scene->get_node_or_null(path);
+		if (node && EditorPropertyRevert::can_property_revert(node, _node_property(p_property))) {
+			return true;
+		}
+	}
+	return false;
+}
+
+void MultiNodeEdit::revert_property(const StringName &p_property) {
+	Node *scene = EditorNode::get_singleton()->get_edited_scene();
+	ERR_FAIL_NULL(scene);
+	EditorUndoRedoManager *ur = EditorUndoRedoManager::get_singleton();
+	ur->create_action(vformat(TTR("Reset %s on %d nodes"), p_property, get_node_count()));
+	const StringName name = _node_property(p_property);
+	for (const NodePath &path : nodes) {
+		Node *node = scene->get_node_or_null(path);
+		if (!node) {
+			continue;
+		}
+		bool valid = false;
+		Variant value = EditorPropertyRevert::get_property_revert_value(node, name, &valid);
+		Variant old_value = node->get(name);
+		if (valid && PropertyUtils::is_property_value_different(node, old_value, value)) {
+			ur->add_do_property(node, name, value);
+			ur->add_undo_property(node, name, old_value);
+			Variant::Type type = old_value.get_type();
+			if (type == Variant::OBJECT || type == Variant::ARRAY || type == Variant::DICTIONARY) {
+				ur->add_do_method(EditorNode::get_singleton(), "update_node_reference", old_value, node, true);
+				ur->add_do_method(EditorNode::get_singleton(), "update_node_reference", value, node, false);
+				ur->add_undo_method(EditorNode::get_singleton(), "update_node_reference", value, node, true);
+				ur->add_undo_method(EditorNode::get_singleton(), "update_node_reference", old_value, node, false);
+			}
+		}
+	}
+	ur->commit_action();
 }
 
 void MultiNodeEdit::_queue_notify_property_list_changed() {

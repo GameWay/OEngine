@@ -44,6 +44,7 @@ class MultiNodeEdit : public RefCounted {
 		PropertyInfo info;
 	};
 
+	static StringName _node_property(const StringName &p_name);
 	bool _set_impl(const StringName &p_name, const Variant &p_value, const String &p_field, bool p_undo_redo = true);
 	void _queue_notify_property_list_changed();
 	void _notify_property_list_changed();
@@ -68,6 +69,11 @@ public:
 	int get_node_count() const;
 	NodePath get_node(int p_index) const;
 	StringName get_edited_class_name() const;
+
+	Array get_property_values(const StringName &p_property) const;
+	String get_property_values_tooltip(const StringName &p_property) const;
+	bool can_revert_property(const StringName &p_property) const;
+	void revert_property(const StringName &p_property);
 
 	void set_property_field(const StringName &p_property, const Variant &p_value, const String &p_field);
 

@@ -177,6 +177,13 @@ private:
 	Rect2 delete_rect;
 	bool delete_hover = false;
 
+	Button *multi_value_button = nullptr;
+	Array multi_value_cache;
+	bool multi_value_editing = false;
+	void _update_multi_value();
+	void _update_multi_value_theme();
+	void _edit_multi_value();
+
 	bool can_revert = false;
 	// OEngine: a second revert target next to the default value (vc_git: the value in the last commit).
 	// While set, the revert icon is shown in alt_revert_color and opens a menu with both targets.

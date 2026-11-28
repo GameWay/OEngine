@@ -44,6 +44,7 @@
 #include "editor/editor_node.h"
 #include "editor/editor_string_names.h"
 #include "editor/editor_undo_redo_manager.h"
+#include "editor/gui/editor_spin_slider.h"
 #include "editor/gui/editor_toaster.h"
 #include "editor/inspector/add_metadata_dialog.h"
 #include "editor/inspector/editor_properties.h"
@@ -234,7 +235,7 @@ Size2 EditorProperty::get_minimum_size() const {
 	Size2 ms;
 	for (int i = 0; i < get_child_count(); i++) {
 		Control *c = as_sortable_control(get_child(i));
-		if (!c) {
+		if (!c || c == multi_value_button) {
 			continue;
 		}
 		if (c == bottom_editor) {
@@ -327,10 +328,77 @@ void EditorProperty::emit_changed(const StringName &p_property, const Variant &p
 	emit_signalp(SNAME("property_changed"), (const Variant **)argptrs, 4);
 }
 
+void EditorProperty::_edit_multi_value() {
+	if (is_read_only()) {
+		return;
+	}
+	multi_value_editing = true;
+	multi_value_button->hide();
+	grab_focus();
+	EditorSpinSlider *spin = Object::cast_to<EditorSpinSlider>(get_viewport()->gui_get_focus_owner());
+	if (spin) {
+		spin->setup_and_show();
+	}
+}
+
+void EditorProperty::_update_multi_value_theme() {
+	if (!multi_value_button) {
+		return;
+	}
+	multi_value_button->add_theme_font_override(SceneStringName(font), get_theme_font(SNAME("italic"), EditorStringName(EditorFonts)));
+	const Ref<StyleBox> field_style = get_theme_stylebox(SNAME("normal"), SNAME("LineEdit"));
+	for (const StringName &state : { SNAME("normal"), SNAME("hover"), SNAME("pressed"), SNAME("disabled") }) {
+		multi_value_button->add_theme_style_override(state, field_style);
+	}
+}
+
+void EditorProperty::_update_multi_value() {
+	MultiNodeEdit *multi = Object::cast_to<MultiNodeEdit>(object);
+	if (!multi || property == StringName()) {
+		return;
+	}
+	multi_value_cache = multi->get_property_values(property);
+	bool mixed = false;
+	for (int i = 1; i < multi_value_cache.size(); i++) {
+		if (multi_value_cache[i] != multi_value_cache[0]) {
+			mixed = true;
+			break;
+		}
+	}
+	if (mixed && !multi_value_button) {
+		multi_value_button = memnew(Button);
+		multi_value_button->set_text("{Multi Values}");
+		multi_value_button->set_text_alignment(HORIZONTAL_ALIGNMENT_LEFT);
+		multi_value_button->set_auto_translate_mode(AUTO_TRANSLATE_MODE_DISABLED);
+		multi_value_button->set_text_overrun_behavior(TextServer::OVERRUN_TRIM_ELLIPSIS);
+		multi_value_button->set_focus_mode(FOCUS_NONE);
+		_update_multi_value_theme();
+		multi_value_button->connect(SceneStringName(pressed), callable_mp(this, &EditorProperty::_edit_multi_value));
+		add_child(multi_value_button, false, INTERNAL_MODE_BACK);
+		queue_sort();
+	}
+	if (multi_value_button) {
+		multi_value_button->set_tooltip_text(mixed ? multi->get_property_values_tooltip(property) : String());
+		multi_value_button->set_visible(mixed && !multi_value_editing);
+	}
+	set_process_internal(true);
+}
+
 void EditorProperty::_notification(int p_what) {
 	switch (p_what) {
+		case NOTIFICATION_INTERNAL_PROCESS: {
+			Control *focus = get_viewport()->gui_get_focus_owner();
+			// A spin slider can retain focus after its text input closes.
+			bool editing = focus && focus != this && is_ancestor_of(focus) && !Object::cast_to<EditorSpinSlider>(focus);
+			if (editing != multi_value_editing) {
+				multi_value_editing = editing;
+				_update_multi_value();
+			}
+		} break;
+
 		case NOTIFICATION_THEME_CHANGED: {
 			EditorInspector::initialize_property_theme(theme_cache, this);
+			_update_multi_value_theme();
 		} break;
 
 		case NOTIFICATION_ACCESSIBILITY_UPDATE: {
@@ -395,7 +463,7 @@ void EditorProperty::_notification(int p_what) {
 				// Compute the room needed.
 				for (int i = 0; i < get_child_count(); i++) {
 					Control *c = as_sortable_control(get_child(i));
-					if (!c) {
+					if (!c || c == multi_value_button) {
 						continue;
 					}
 					if (c == bottom_editor) {
@@ -512,10 +580,15 @@ void EditorProperty::_notification(int p_what) {
 				}
 			}
 
+			if (multi_value_button) {
+				multi_value_button->set_position(rect.position);
+				multi_value_button->set_size(rect.size);
+			}
+
 			// Set the children's positions.
 			for (int i = 0; i < get_child_count(); i++) {
 				Control *c = as_sortable_control(get_child(i));
-				if (!c) {
+				if (!c || c == multi_value_button) {
 					continue;
 				}
 				if (c == bottom_editor) {
@@ -990,6 +1063,7 @@ void EditorProperty::_update_property_bg() {
 }
 
 void EditorProperty::update_editor_property_status() {
+	_update_multi_value();
 	if (property == StringName()) {
 		return; //no property, so nothing to do
 	}
@@ -1022,7 +1096,8 @@ void EditorProperty::update_editor_property_status() {
 	}
 
 	Variant current = object->get(_get_revert_property());
-	bool new_can_revert = EditorPropertyRevert::can_property_revert(object, property, &current) && !is_read_only();
+	MultiNodeEdit *multi = Object::cast_to<MultiNodeEdit>(object);
+	bool new_can_revert = (multi ? multi->can_revert_property(property) : EditorPropertyRevert::can_property_revert(object, property, &current)) && !is_read_only();
 
 	bool new_checked = checked;
 	if (checkable) { // for properties like theme overrides.
@@ -1422,6 +1497,10 @@ Variant EditorProperty::_get_cache_value(const StringName &p_prop, bool &r_valid
 }
 
 bool EditorProperty::is_cache_valid() const {
+	const MultiNodeEdit *multi = Object::cast_to<MultiNodeEdit>(object);
+	if (multi && property != StringName() && multi->get_property_values(property) != multi_value_cache) {
+		return false;
+	}
 	if (object) {
 		for (const KeyValue<StringName, Variant> &E : cache) {
 			bool valid;
@@ -1651,11 +1730,7 @@ void EditorProperty::menu_option(int p_option) {
 		case MENU_REVERT_VALUE: {
 			accept_event();
 			get_viewport()->gui_release_focus();
-			bool is_valid_revert = false;
-			Variant revert_value = EditorPropertyRevert::get_property_revert_value(object, property, &is_valid_revert);
-			ERR_FAIL_COND(!is_valid_revert);
-			emit_changed(_get_revert_property(), revert_value);
-			update_property();
+			_revert_to_default();
 		} break;
 		case MENU_OPEN_DOCUMENTATION: {
 			ScriptEditor::get_singleton()->goto_help(doc_path);
@@ -1803,6 +1878,13 @@ void EditorProperty::clear_alt_revert() {
 }
 
 void EditorProperty::_revert_to_default() {
+	MultiNodeEdit *multi = Object::cast_to<MultiNodeEdit>(object);
+	if (multi) {
+		multi->revert_property(_get_revert_property());
+		update_property();
+		update_editor_property_status();
+		return;
+	}
 	bool is_valid_revert = false;
 	Variant revert_value = EditorPropertyRevert::get_property_revert_value(object, property, &is_valid_revert);
 	ERR_FAIL_COND(!is_valid_revert);
