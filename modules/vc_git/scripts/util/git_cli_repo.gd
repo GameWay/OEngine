@@ -295,36 +295,49 @@ func restore_file_from(rev: String, path: String) -> Dictionary:
 	return _simple(["restore", "--source=" + rev, "--worktree", "--", path])
 
 
-## Stages many paths in one `git add` (adding new files one by one is slow in big folders).
-func stage_files(paths: Array) -> Dictionary:
+## Passes literal UTF-8 paths through a NUL-delimited file, avoiding Windows' command-line limit.
+func _simple_paths(args: Array, paths: Array) -> Dictionary:
 	if paths.is_empty():
 		return { "ok": true, "error": "", "output": "" }
-	return _simple(["add", "--"] + paths)
+	var pathspec_path := _temp_path("vc_git_paths_%d.tmp" % Time.get_ticks_usec())
+	var file := FileAccess.open(pathspec_path, FileAccess.WRITE)
+	if file == null:
+		return { "ok": false, "error": "Couldn't write path list at %s." % pathspec_path, "output": "" }
+	for path: String in paths:
+		file.store_buffer(path.to_utf8_buffer())
+		file.store_8(0)
+	var write_error := file.get_error()
+	file.close()
+	if write_error != OK:
+		DirAccess.remove_absolute(pathspec_path)
+		return { "ok": false, "error": "Couldn't write path list at %s." % pathspec_path, "output": "" }
+	var result := _simple(["--literal-pathspecs"] + args + ["--pathspec-from-file=" + pathspec_path, "--pathspec-file-nul"])
+	DirAccess.remove_absolute(pathspec_path)
+	return result
 
 
-## Paths per git call in stage_paths()/unstage_paths(), so a big folder stays under Windows' command-line limit.
-const BATCH_SIZE := 200
+## Stages many paths in one `git add` (adding new files one by one is slow in big folders).
+func stage_files(paths: Array) -> Dictionary:
+	return _simple_paths(["add"], paths)
 
 
-## stage_file() for many paths: one `git add` per batch instead of one process per file (a folder or changelist checkbox froze the editor); a batch that fails falls back to stage_file() per path.
+## stage_file() for many paths; a failed bulk add falls back to stage_file() per path.
 func stage_paths(paths: Array) -> bool:
+	if stage_files(paths)["ok"]:
+		return true
 	var ok := true
-	for start in range(0, paths.size(), BATCH_SIZE):
-		var batch := paths.slice(start, start + BATCH_SIZE)
-		if GitCli.run(_repo_root, ["add", "--"] + batch)["exit_code"] != 0:
-			for path in batch:
-				ok = stage_file(path) and ok
+	for path in paths:
+		ok = stage_file(path) and ok
 	return ok
 
 
-## unstage_file() for many paths, batched like stage_paths().
+## unstage_file() for many paths, with the same command-line protection as stage_paths().
 func unstage_paths(paths: Array) -> bool:
+	if _simple_paths(["reset", "-q"], paths)["ok"]:
+		return true
 	var ok := true
-	for start in range(0, paths.size(), BATCH_SIZE):
-		var batch := paths.slice(start, start + BATCH_SIZE)
-		if GitCli.run(_repo_root, ["reset", "-q", "--"] + batch)["exit_code"] != 0:
-			for path in batch:
-				ok = unstage_file(path) and ok
+	for path in paths:
+		ok = unstage_file(path) and ok
 	return ok
 
 
