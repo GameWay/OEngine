@@ -1018,6 +1018,17 @@ void GDScriptSyntaxHighlighter::_update_cache() {
 			member_keywords[prop_name] = member_variable_color;
 		}
 
+		// Static variables are not part of `Script::get_script_property_list()`, they are only
+		// exposed through `Object::get_property_list()`. Without this, `static var` names are
+		// left unhighlighted and look like local variables.
+		List<PropertyInfo> all_property_list;
+		scr->get_property_list(&all_property_list);
+		for (const PropertyInfo &E : all_property_list) {
+			if (E.usage & PROPERTY_USAGE_SCRIPT_VARIABLE) {
+				member_keywords[E.name] = member_variable_color;
+			}
+		}
+
 		List<MethodInfo> scr_signal_list;
 		scr->get_script_signal_list(&scr_signal_list);
 		for (const MethodInfo &E : scr_signal_list) {
