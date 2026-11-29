@@ -35,9 +35,24 @@
 
 #include "core/config/project_settings.h"
 #include "core/core_constants.h"
+#include "core/io/resource_loader.h"
 #include "core/object/class_db.h"
+#include "core/object/script_language.h"
 #include "editor/settings/editor_settings.h"
 #include "scene/gui/text_edit.h"
+
+// Fills `r_constants` with the names of the constants declared by `p_script` and its base scripts.
+static void _collect_script_constants(const Ref<Script> &p_script, HashSet<StringName> &r_constants) {
+	Ref<Script> scr = p_script;
+	while (scr.is_valid()) {
+		HashMap<StringName, Variant> constants;
+		scr->get_constants(&constants);
+		for (const KeyValue<StringName, Variant> &E : constants) {
+			r_constants.insert(E.key);
+		}
+		scr = scr->get_base_script();
+	}
+}
 
 Dictionary GDScriptSyntaxHighlighter::_get_line_syntax_highlighting_impl(int p_line) {
 	Dictionary color_map;
@@ -63,6 +78,9 @@ Dictionary GDScriptSyntaxHighlighter::_get_line_syntax_highlighting_impl(int p_l
 	bool is_bin_notation = false;
 	bool in_member_variable = false;
 	bool in_lambda = false;
+	bool in_constant_declaration = false; // The word being highlighted is the name declared after `const`.
+	bool in_constant_reference = false; // The word being highlighted is a constant of the edited script.
+	bool in_foreign_constant = false; // The word being highlighted is a constant of another script.
 
 	bool in_function_name = false; // Any call.
 	bool in_function_declaration = false; // Only declaration.
@@ -463,6 +481,28 @@ Dictionary GDScriptSyntaxHighlighter::_get_line_syntax_highlighting_impl(int p_l
 			}
 
 			String word = str.substr(j, to - j);
+			in_constant_reference = false;
+			in_foreign_constant = false;
+			// The name declared right after `const` is a constant, not a plain identifier.
+			if (prev_text == GDScriptTokenizer::get_token_name(GDScriptTokenizer::Token::TK_CONST)) {
+				in_constant_declaration = true;
+			}
+			// `SomeClass.CONSTANT`: learn the constants of the class in front of the dot...
+			int dot_check = to;
+			while (dot_check < line_length && is_whitespace(str[dot_check])) {
+				dot_check++;
+			}
+			if (dot_check < line_length && str[dot_check] == '.' && (dot_check + 1 >= line_length || str[dot_check + 1] != '.')) {
+				_learn_class_constants(word);
+			}
+			// ...so the word behind the dot is drawn with the constant color if it is one.
+			int before_word = j - 1;
+			while (before_word >= 0 && is_whitespace(str[before_word])) {
+				before_word--;
+			}
+			if (before_word >= 0 && str[before_word] == '.' && (before_word < 1 || str[before_word - 1] != '.')) {
+				in_foreign_constant = foreign_constants.has(word);
+			}
 			Color col;
 			if (global_functions.has(word)) {
 				// "assert" and "preload" are reserved, so highlight even if not followed by a bracket.
@@ -488,6 +528,7 @@ Dictionary GDScriptSyntaxHighlighter::_get_line_syntax_highlighting_impl(int p_l
 			} else if (member_keywords.has(word)) {
 				col = member_keywords[word];
 				in_member_variable = true;
+				in_constant_reference = script_constants.has(word);
 			}
 
 			if (col != Color()) {
@@ -621,6 +662,9 @@ Dictionary GDScriptSyntaxHighlighter::_get_line_syntax_highlighting_impl(int p_l
 			in_function_declaration = false;
 			in_signal_declaration = false;
 			in_var_const_declaration = false;
+			in_constant_declaration = false;
+			in_constant_reference = false;
+			in_foreign_constant = false;
 			in_lambda = false;
 			in_member_variable = false;
 
@@ -704,6 +748,9 @@ Dictionary GDScriptSyntaxHighlighter::_get_line_syntax_highlighting_impl(int p_l
 		} else if (expect_type) {
 			next_type = TYPE;
 			color = type_color;
+		} else if (in_constant_declaration || in_constant_reference || in_foreign_constant) {
+			next_type = CONSTANT;
+			color = constant_color;
 		} else if (in_member_variable) {
 			next_type = MEMBER;
 			color = member_variable_color;
@@ -758,10 +805,47 @@ PackedStringArray GDScriptSyntaxHighlighter::_get_supported_languages() const {
 	return languages;
 }
 
+// Learns the constants declared by the class behind a dotted access: a global class, an autoload,
+// or an engine class. Called once per name, so `SomeClass.CONSTANT` can be drawn with the
+// constant color even when the constant belongs to another script.
+void GDScriptSyntaxHighlighter::_learn_class_constants(const StringName &p_class_name) {
+	if (scanned_classes.has(p_class_name)) {
+		return;
+	}
+	scanned_classes.insert(p_class_name);
+
+	if (ScriptServer::is_global_class(p_class_name)) {
+		Ref<Script> scr = ResourceLoader::load(ScriptServer::get_global_class_path(String(p_class_name)));
+		_collect_script_constants(scr, foreign_constants);
+		return;
+	}
+
+	// Autoloads are looked up in the list: `ProjectSettings::get_autoload()` reports an error for
+	// every name that is not an autoload, and most dotted accesses are not.
+	const HashMap<StringName, ProjectSettings::AutoloadInfo> &autoloads = ProjectSettings::get_singleton()->get_autoload_list();
+	const ProjectSettings::AutoloadInfo *autoload = autoloads.getptr(p_class_name);
+	if (autoload != nullptr && autoload->is_singleton && !autoload->path.is_empty() && autoload->path.get_extension() == "gd") {
+		Ref<Script> scr = ResourceLoader::load(autoload->path);
+		_collect_script_constants(scr, foreign_constants);
+		return;
+	}
+
+	if (ClassDB::class_exists(p_class_name)) {
+		List<String> constant_list;
+		ClassDB::get_integer_constant_list(p_class_name, &constant_list);
+		for (const String &E : constant_list) {
+			foreign_constants.insert(E);
+		}
+	}
+}
+
 void GDScriptSyntaxHighlighter::_update_cache() {
 	class_names.clear();
 	reserved_keywords.clear();
 	member_keywords.clear();
+	script_constants.clear();
+	foreign_constants.clear();
+	scanned_classes.clear();
 	global_functions.clear();
 	color_regions.clear();
 	color_region_cache.clear();
@@ -771,6 +855,7 @@ void GDScriptSyntaxHighlighter::_update_cache() {
 	function_color = EDITOR_GET("text_editor/theme/highlighting/function_color");
 	number_color = EDITOR_GET("text_editor/theme/highlighting/number_color");
 	member_variable_color = EDITOR_GET("text_editor/theme/highlighting/member_variable_color");
+	constant_color = EDITOR_GET("text_editor/theme/highlighting/constant_color");
 
 	/* Engine types. */
 	const Color types_color = EDITOR_GET("text_editor/theme/highlighting/engine_type_color");
@@ -951,7 +1036,16 @@ void GDScriptSyntaxHighlighter::_update_cache() {
 			HashMap<StringName, Variant> scr_constant_list;
 			scr_class->get_constants(&scr_constant_list);
 			for (const KeyValue<StringName, Variant> &E : scr_constant_list) {
-				member_keywords[E.key.string()] = member_variable_color;
+				member_keywords[E.key.string()] = constant_color;
+				script_constants.insert(E.key);
+				// `const Foo := preload(...)` holds another script: learn its constants right
+				// away, so `Foo.CONSTANT` is drawn with the constant color.
+				if (E.value.get_type() == Variant::OBJECT) {
+					Ref<Script> preloaded = E.value;
+					if (preloaded.is_valid()) {
+						_collect_script_constants(preloaded, foreign_constants);
+					}
+				}
 			}
 			scr_class = scr_class->get_base_script();
 		}

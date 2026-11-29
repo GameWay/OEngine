@@ -60,6 +60,12 @@ private:
 	HashMap<StringName, Color> class_names;
 	HashMap<StringName, Color> reserved_keywords;
 	HashMap<StringName, Color> member_keywords;
+	// Names of the edited script's constants: they are looked up as members, but are drawn
+	// with `constant_color` both on declaration and on every reference.
+	HashSet<StringName> script_constants;
+	// Constants of the other scripts, learned on demand for `SomeClass.CONSTANT` references.
+	HashSet<StringName> foreign_constants;
+	HashSet<StringName> scanned_classes;
 	HashSet<StringName> global_functions;
 
 	enum Type {
@@ -75,6 +81,7 @@ private:
 		SIGNAL,
 		KEYWORD,
 		MEMBER,
+		CONSTANT,
 		IDENTIFIER,
 		TYPE,
 	};
@@ -88,6 +95,7 @@ private:
 	Color built_in_type_color;
 	Color number_color;
 	Color member_variable_color;
+	Color constant_color;
 	Color string_color;
 	Color placeholder_color;
 	Color node_path_color;
@@ -106,6 +114,9 @@ private:
 	HashMap<String, CommentMarkerLevel> comment_markers;
 
 	void add_color_region(ColorRegion::Type p_type, const String &p_start_key, const String &p_end_key, const Color &p_color, bool p_line_only = false, bool p_r_prefix = false);
+	// Remembers the constants of the class behind a dotted access, so `SomeClass.CONSTANT`
+	// can be drawn with `constant_color`.
+	void _learn_class_constants(const StringName &p_class_name);
 
 public:
 	virtual void _update_cache() override;
