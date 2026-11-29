@@ -33,8 +33,10 @@
 #include "core/templates/paged_allocator.h"
 #include "servers/rendering/multi_uma_buffer.h"
 #include "servers/rendering/renderer_rd/cluster_builder_rd.h"
-#ifdef TOOLS_ENABLED
+// CORTAO is a runtime effect, not an editor-only one: the members below exist in
+// template builds too, so the header must be included without TOOLS_ENABLED.
 #include "servers/rendering/renderer_rd/effects/cortao.h"
+#ifdef TOOLS_ENABLED
 #include "servers/rendering/renderer_rd/effects/editor_selection_outline.h"
 #endif
 #include "servers/rendering/renderer_rd/effects/fsr2.h"

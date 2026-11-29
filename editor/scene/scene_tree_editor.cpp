@@ -500,6 +500,8 @@ void SceneTreeEditor::_update_node(Node *p_node, TreeItem *p_item, bool p_part_o
 	p_item->clear_buttons();
 	p_item->remove_meta(SNAME("custom_color"));
 	p_item->clear_custom_color(0);
+	p_item->set_suffix(0, String());
+	p_item->clear_custom_suffix_color(0);
 	p_item->set_selectable(0, true);
 
 	p_item->set_text(0, p_node->get_name());
@@ -588,6 +590,16 @@ void SceneTreeEditor::_update_node(Node *p_node, TreeItem *p_item, bool p_part_o
 				break;
 			}
 			node = node->get_parent();
+		}
+	}
+
+	if (is_scene_tree_dock) {
+		for (const Node *node = p_node; node; node = node->get_parent()) {
+			if (bool(node->get_meta(SNAME("_disabled_in_game"), false))) {
+				p_item->set_suffix(0, "[OFF]");
+				p_item->set_custom_suffix_color(0, get_theme_color(SNAME("font_disabled_color"), EditorStringName(Editor)));
+				break;
+			}
 		}
 	}
 
@@ -776,6 +788,9 @@ void SceneTreeEditor::_update_node_tooltip(Node *p_node, TreeItem *p_item) {
 	// Display the node name in all tooltips so that long node names can be previewed
 	// without having to rename them.
 	String tooltip = p_node->get_name();
+	if (is_scene_tree_dock && p_item->get_suffix(0) == "[OFF]") {
+		tooltip += "\n" + TTR("Disabled in Game");
+	}
 
 	if (p_node == get_scene_node() && p_node->get_scene_inherited_state().is_valid()) {
 		if (p_item->get_button_by_id(0, BUTTON_SUBSCENE) == -1) {
@@ -2284,6 +2299,7 @@ void SceneTreeEditor::_bind_methods() {
 	ClassDB::bind_method(D_METHOD("_update_tree"), &SceneTreeEditor::_update_tree, DEFVAL(false)); // Still used by UndoRedo.
 
 	ClassDB::bind_method(D_METHOD("update_tree"), &SceneTreeEditor::update_tree);
+	ClassDB::bind_method(D_METHOD("clear_cache"), &SceneTreeEditor::clear_cache);
 
 	ADD_SIGNAL(MethodInfo("node_selected"));
 	ADD_SIGNAL(MethodInfo("node_renamed"));

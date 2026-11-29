@@ -219,11 +219,55 @@ static Node *_find_node_by_id(Node *p_owner, Node *p_node, int32_t p_id) {
 	return nullptr;
 }
 
-Node *SceneState::instantiate(GenEditState p_edit_state) const {
-	return _instantiate(p_edit_state, nullptr);
+String SceneState::_game_node_path(int p_index, const String &p_prefix) const {
+	String local = String(get_node_path(p_index)).trim_prefix("./");
+	if (local == ".") {
+		return p_prefix;
+	}
+	return p_prefix.is_empty() ? local : p_prefix.path_join(local);
 }
 
-Node *SceneState::_instantiate(GenEditState p_edit_state, LocalVector<DeferredNodePathProperties> *r_parent_deferred_node_paths) const {
+void SceneState::_collect_game_disabled_nodes(HashMap<String, bool> &r_disabled, const String &p_prefix) const {
+	// Resolve base scenes and instances first, then apply this scene's overrides.
+	for (int i = 0; i < nodes.size(); i++) {
+		Ref<PackedScene> instance = get_node_instance(i);
+		if (instance.is_null() && disable_placeholders && is_node_instance_placeholder(i)) {
+			instance = ResourceLoader::load(get_node_instance_placeholder(i), "PackedScene");
+		}
+		if (instance.is_valid()) {
+			instance->get_state()->_collect_game_disabled_nodes(r_disabled, _game_node_path(i, p_prefix));
+		}
+	}
+	for (int i = 0; i < nodes.size(); i++) {
+		for (const NodeData::Property &property : nodes[i].properties) {
+			if (names[property.name & FLAG_PROP_NAME_MASK] == SNAME("metadata/_disabled_in_game")) {
+				r_disabled[_game_node_path(i, p_prefix)] = variants[property.value];
+			}
+		}
+	}
+}
+
+bool SceneState::_is_game_node_disabled(const String &p_path, const HashMap<String, bool> &p_disabled) {
+	String path = p_path;
+	while (!path.is_empty()) {
+		const bool *disabled = p_disabled.getptr(path);
+		if (disabled && *disabled) {
+			return true;
+		}
+		path = path.get_base_dir();
+	}
+	return false;
+}
+
+Node *SceneState::instantiate(GenEditState p_edit_state) const {
+	HashMap<String, bool> disabled;
+	if (!Engine::get_singleton()->is_editor_hint()) {
+		_collect_game_disabled_nodes(disabled, String());
+	}
+	return _instantiate(p_edit_state, nullptr, disabled.is_empty() ? nullptr : &disabled);
+}
+
+Node *SceneState::_instantiate(GenEditState p_edit_state, LocalVector<DeferredNodePathProperties> *r_parent_deferred_node_paths, const HashMap<String, bool> *p_game_disabled, const String &p_game_prefix) const {
 	// Nodes where instantiation failed (because something is missing.)
 	List<Node *> stray_instances;
 
@@ -260,7 +304,9 @@ Node *SceneState::_instantiate(GenEditState p_edit_state, LocalVector<DeferredNo
 	const NodeData *nd = &nodes[0];
 
 	Node **ret_nodes = (Node **)alloca(sizeof(Node *) * nc);
-	ret_nodes[0] = nullptr; // Sidesteps "maybe uninitialized" false-positives on GCC.
+	for (int i = 0; i < nc; i++) {
+		ret_nodes[i] = nullptr;
+	}
 
 	bool gen_node_path_cache = p_edit_state != GEN_EDIT_STATE_DISABLED && node_path_cache.is_empty();
 
@@ -272,6 +318,10 @@ Node *SceneState::_instantiate(GenEditState p_edit_state, LocalVector<DeferredNo
 
 	for (int i = 0; i < nc; i++) {
 		const NodeData &n = nd[i];
+		const String game_path = p_game_disabled ? _game_node_path(i, p_game_prefix) : String();
+		if (p_game_disabled && _is_game_node_disabled(game_path, *p_game_disabled)) {
+			continue; // Skip before native construction, script attachment, or nested scene instantiation.
+		}
 
 		Node *parent = nullptr;
 		String old_parent_path;
@@ -301,7 +351,7 @@ Node *SceneState::_instantiate(GenEditState p_edit_state, LocalVector<DeferredNo
 			// Scene inheritance on root node.
 			Ref<PackedScene> sdata = props[base_scene_idx];
 			ERR_FAIL_COND_V(sdata.is_null(), nullptr);
-			node = sdata->_instantiate(p_edit_state == GEN_EDIT_STATE_DISABLED ? PackedScene::GEN_EDIT_STATE_DISABLED : PackedScene::GEN_EDIT_STATE_INSTANCE, &deferred_node_paths); // Only main gets main edit state.
+			node = sdata->_instantiate(p_edit_state == GEN_EDIT_STATE_DISABLED ? PackedScene::GEN_EDIT_STATE_DISABLED : PackedScene::GEN_EDIT_STATE_INSTANCE, &deferred_node_paths, p_game_disabled, game_path); // Only main gets main edit state.
 			ERR_FAIL_NULL_V(node, nullptr);
 			if (p_edit_state != GEN_EDIT_STATE_DISABLED) {
 				node->set_scene_inherited_state(sdata->get_state());
@@ -314,7 +364,7 @@ Node *SceneState::_instantiate(GenEditState p_edit_state, LocalVector<DeferredNo
 				if (disable_placeholders) {
 					Ref<PackedScene> sdata = ResourceLoader::load(scene_path, "PackedScene");
 					if (sdata.is_valid()) {
-						node = sdata->instantiate(p_edit_state == GEN_EDIT_STATE_DISABLED ? PackedScene::GEN_EDIT_STATE_DISABLED : PackedScene::GEN_EDIT_STATE_INSTANCE);
+						node = sdata->_instantiate(p_edit_state == GEN_EDIT_STATE_DISABLED ? PackedScene::GEN_EDIT_STATE_DISABLED : PackedScene::GEN_EDIT_STATE_INSTANCE, nullptr, p_game_disabled, game_path);
 						ERR_FAIL_NULL_V(node, nullptr);
 					} else if (ResourceLoader::is_creating_missing_resources_if_class_unavailable_enabled()) {
 						missing_node = memnew(MissingNode);
@@ -334,7 +384,7 @@ Node *SceneState::_instantiate(GenEditState p_edit_state, LocalVector<DeferredNo
 				Ref<Resource> res = props[n.instance & FLAG_MASK];
 				Ref<PackedScene> sdata = res;
 				if (sdata.is_valid()) {
-					node = sdata->instantiate(p_edit_state == GEN_EDIT_STATE_DISABLED ? PackedScene::GEN_EDIT_STATE_DISABLED : PackedScene::GEN_EDIT_STATE_INSTANCE);
+					node = sdata->_instantiate(p_edit_state == GEN_EDIT_STATE_DISABLED ? PackedScene::GEN_EDIT_STATE_DISABLED : PackedScene::GEN_EDIT_STATE_INSTANCE, nullptr, p_game_disabled, game_path);
 					ERR_FAIL_NULL_V_MSG(node, nullptr, vformat("Failed to load scene dependency: \"%s\". Make sure the required scene is valid.", sdata->get_path()));
 				} else if (ResourceLoader::is_creating_missing_resources_if_class_unavailable_enabled()) {
 					missing_node = memnew(MissingNode);
@@ -738,6 +788,14 @@ Node *SceneState::_instantiate(GenEditState p_edit_state, LocalVector<DeferredNo
 
 	for (int i = 0; i < cc; i++) {
 		const ConnectionData &c = cdata[i];
+		if (p_game_disabled) {
+			const String from = String(get_connection_source(i)).trim_prefix("./");
+			const String to = String(get_connection_target(i)).trim_prefix("./");
+			if (_is_game_node_disabled(from == "." ? p_game_prefix : p_game_prefix.path_join(from), *p_game_disabled) ||
+					_is_game_node_disabled(to == "." ? p_game_prefix : p_game_prefix.path_join(to), *p_game_disabled)) {
+				continue;
+			}
+		}
 		//ERR_FAIL_INDEX_V( c.from, nc, nullptr );
 		//ERR_FAIL_INDEX_V( c.to, nc, nullptr );
 
@@ -2584,15 +2642,19 @@ bool PackedScene::can_instantiate() const {
 }
 
 Node *PackedScene::instantiate(GenEditState p_edit_state) const {
-	return _instantiate(p_edit_state, nullptr);
+	HashMap<String, bool> disabled;
+	if (!Engine::get_singleton()->is_editor_hint()) {
+		state->_collect_game_disabled_nodes(disabled, String());
+	}
+	return _instantiate(p_edit_state, nullptr, disabled.is_empty() ? nullptr : &disabled);
 }
 
-Node *PackedScene::_instantiate(GenEditState p_edit_state, LocalVector<SceneState::DeferredNodePathProperties> *r_parent_deferred_node_paths) const {
+Node *PackedScene::_instantiate(GenEditState p_edit_state, LocalVector<SceneState::DeferredNodePathProperties> *r_parent_deferred_node_paths, const HashMap<String, bool> *p_game_disabled, const String &p_game_prefix) const {
 #ifndef TOOLS_ENABLED
 	ERR_FAIL_COND_V_MSG(p_edit_state != GEN_EDIT_STATE_DISABLED, nullptr, "Edit state is only for editors, does not work without tools compiled.");
 #endif
 
-	Node *s = state->_instantiate((SceneState::GenEditState)p_edit_state, r_parent_deferred_node_paths);
+	Node *s = state->_instantiate((SceneState::GenEditState)p_edit_state, r_parent_deferred_node_paths, p_game_disabled, p_game_prefix);
 	if (!s) {
 		return nullptr;
 	}

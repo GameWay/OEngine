@@ -166,7 +166,10 @@ public:
 	Node *instantiate(GenEditState p_edit_state) const;
 
 private:
-	Node *_instantiate(GenEditState p_edit_state, LocalVector<DeferredNodePathProperties> *r_parent_deferred_node_paths) const;
+	void _collect_game_disabled_nodes(HashMap<String, bool> &r_disabled, const String &p_prefix) const;
+	String _game_node_path(int p_index, const String &p_prefix) const;
+	static bool _is_game_node_disabled(const String &p_path, const HashMap<String, bool> &p_disabled);
+	Node *_instantiate(GenEditState p_edit_state, LocalVector<DeferredNodePathProperties> *r_parent_deferred_node_paths, const HashMap<String, bool> *p_game_disabled = nullptr, const String &p_game_prefix = String()) const;
 
 public:
 	Array setup_resources_in_array(Array &array_to_scan, const SceneState::NodeData &n, HashMap<Node *, HashMap<Ref<Resource>, Ref<Resource>>> &p_resources_local_to_scenes, Node *node, const StringName sname, int i, Node **ret_nodes, SceneState::GenEditState p_edit_state) const;
@@ -281,7 +284,7 @@ public:
 	Node *instantiate(GenEditState p_edit_state = GEN_EDIT_STATE_DISABLED) const;
 
 private:
-	Node *_instantiate(GenEditState p_edit_state, LocalVector<SceneState::DeferredNodePathProperties> *r_parent_deferred_node_paths) const;
+	Node *_instantiate(GenEditState p_edit_state, LocalVector<SceneState::DeferredNodePathProperties> *r_parent_deferred_node_paths, const HashMap<String, bool> *p_game_disabled = nullptr, const String &p_game_prefix = String()) const;
 
 public:
 	void recreate_state();

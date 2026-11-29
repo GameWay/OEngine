@@ -658,6 +658,37 @@ void SceneTreeDock::_tool_selected(int p_tool, bool p_confirm_override) {
 	current_option = p_tool;
 
 	switch (p_tool) {
+		case TOOL_TOGGLE_DISABLED_IN_GAME: {
+			if (!profile_allow_editing) {
+				break;
+			}
+			List<Node *> selection = editor_selection->get_full_selected_node_list();
+			if (selection.is_empty() || selection.find(edited_scene) || !_validate_no_foreign_selected(selection)) {
+				break;
+			}
+			bool enable = false;
+			for (Node *node : selection) {
+				enable |= bool(node->get_meta(SNAME("_disabled_in_game"), false));
+				for (Node *parent = node->get_parent(); parent; parent = parent->get_parent()) {
+					if (bool(parent->get_meta(SNAME("_disabled_in_game"), false)) && !selection.find(parent)) {
+						return; // The parent must be enabled before a child can exist in the game.
+					}
+				}
+			}
+			EditorUndoRedoManager *undo_redo = EditorUndoRedoManager::get_singleton();
+			undo_redo->create_action(enable ? TTR("Enable Nodes in Game") : TTR("Disable Nodes in Game"));
+			for (Node *node : selection) {
+				undo_redo->add_do_method(node, "set_meta", SNAME("_disabled_in_game"), !enable);
+				if (node->has_meta(SNAME("_disabled_in_game"))) {
+					undo_redo->add_undo_method(node, "set_meta", SNAME("_disabled_in_game"), node->get_meta(SNAME("_disabled_in_game")));
+				} else {
+					undo_redo->add_undo_method(node, "remove_meta", SNAME("_disabled_in_game"));
+				}
+			}
+			undo_redo->add_do_method(scene_tree, "clear_cache");
+			undo_redo->add_undo_method(scene_tree, "clear_cache");
+			undo_redo->commit_action();
+		} break;
 		case TOOL_BATCH_RENAME: {
 			if (!profile_allow_editing) {
 				break;
@@ -4287,6 +4318,30 @@ void SceneTreeDock::_tree_rmb(const Vector2 &p_menu_pos) {
 	}
 
 	if (profile_allow_editing) {
+		BEGIN_SECTION()
+		bool enable_in_game = false;
+		bool disabled_parent = false;
+		for (Node *node : full_selection) {
+			enable_in_game |= bool(node->get_meta(SNAME("_disabled_in_game"), false));
+			for (Node *parent = node->get_parent(); parent; parent = parent->get_parent()) {
+				if (bool(parent->get_meta(SNAME("_disabled_in_game"), false))) {
+					enable_in_game = true;
+					disabled_parent |= !full_selection.find(parent);
+				}
+			}
+		}
+		menu->add_item(enable_in_game ? TTR("Enable in Game") : TTR("Disable in Game"), TOOL_TOGGLE_DISABLED_IN_GAME);
+		menu->set_item_tooltip(-1, enable_in_game ? TTR("Create the selected nodes when running the game.") : TTR("The selected nodes and their children will not be created in the game. They remain available in the editor."));
+		if (disabled_parent) {
+			menu->set_item_disabled(-1, true);
+			menu->set_item_tooltip(-1, TTR("Enable the disabled parent first, or include it in the selection."));
+		}
+		if (full_selection.find(edited_scene)) {
+			menu->set_item_disabled(-1, true);
+			menu->set_item_tooltip(-1, TTR("The scene root must stay enabled."));
+		}
+		END_SECTION()
+
 		if (can_rename || can_replace) {
 			BEGIN_SECTION()
 			if (can_rename) {

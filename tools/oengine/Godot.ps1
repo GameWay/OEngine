@@ -1,6 +1,6 @@
 [CmdletBinding()]
 param(
-    [ValidateSet('Projects', 'Build', 'Rebuild', 'Clean', 'GenerateMetadata', 'BuildEditor', 'BuildEditorNoMono', 'BuildDotNet', 'BuildTemplates', 'OpenRider', 'DryRun', 'DryRunNoMono')]
+    [ValidateSet('Projects', 'Build', 'Rebuild', 'Clean', 'GenerateMetadata', 'BuildEditor', 'BuildEditorNoMono', 'BuildDotNet', 'BuildTemplates', 'InstallTemplates', 'OpenRider', 'DryRun', 'DryRunNoMono')]
     [string]$Action = 'Projects',
     [ValidateSet('Engine', 'Engine Shipping', 'Engine Mono', 'Engine Mono Shipping')]
     [string]$Configuration = 'Engine',
@@ -15,7 +15,13 @@ $source = $OEngineSource
 $deps = if ($env:OENGINE_DEPS) { $env:OENGINE_DEPS } else { Join-Path $OEngineTools 'Godot\build_deps' }
 $deps = $deps.Replace('\', '/')
 $python = $OEnginePython
-if ($Action -in @('BuildEditor', 'BuildDotNet', 'BuildTemplates')) { $Configuration = 'Engine Mono' }
+if ($Action -in @('BuildEditor', 'BuildDotNet')) { $Configuration = 'Engine Mono' }
+# Export templates must match the editor that exports the project: Godot looks for them
+# in the folder of that editor's version and module config. BuildTemplates defaults to the
+# Mono variant (C# capable); InstallTemplates defaults to the non-Mono variant used for the
+# project exports. Pass -Configuration to override either.
+if ($Action -eq 'BuildTemplates' -and -not $PSBoundParameters.ContainsKey('Configuration')) { $Configuration = 'Engine Mono' }
+if ($Action -eq 'InstallTemplates' -and -not $PSBoundParameters.ContainsKey('Configuration')) { $Configuration = 'Engine' }
 if ($Action -in @('BuildEditorNoMono', 'DryRunNoMono')) { $Configuration = 'Engine' }
 $variants = Get-Content "$PSScriptRoot\EngineConfigurations.json" -Raw | ConvertFrom-Json
 $variant = $variants | Where-Object name -EQ $Configuration
@@ -65,6 +71,52 @@ function Build-Editor {
     if ($variant.mono) { Build-ManagedLibraries }
     Publish-Editor
 }
+function Get-TemplateVersion {
+    # Godot looks for export templates in export_templates/GODOT_VERSION_FULL_CONFIG,
+    # i.e. "<major>.<minor>[.<patch>].<status><module config>" and "<module config>"
+    # is ".mono" for a Mono build. Read it from the generated header so the folder
+    # matches the binaries that were just built, including a status override.
+    $header = Join-Path "$source\core" 'version_generated.gen.h'
+    if (-not (Test-Path -LiteralPath $header)) {
+        throw "Missing $header. Build the templates first."
+    }
+    $text = Get-Content -LiteralPath $header -Raw
+    $read = {
+        param([string]$Name)
+        $match = [regex]::Match($text, "(?m)^#define\s+$Name\s+(.+?)\s*$")
+        if (-not $match.Success) { throw "Cannot read $Name from $header." }
+        $match.Groups[1].Value.Trim('"')
+    }
+    $major = & $read 'GODOT_VERSION_MAJOR'
+    $minor = & $read 'GODOT_VERSION_MINOR'
+    $patch = & $read 'GODOT_VERSION_PATCH'
+    $status = & $read 'GODOT_VERSION_STATUS'
+    $moduleConfig = & $read 'GODOT_VERSION_MODULE_CONFIG'
+    $number = "$major.$minor"
+    if ([int]$patch -ne 0) { $number = "$number.$patch" }
+    return "$number.$status$moduleConfig"
+}
+function Install-ExportTemplates {
+    Invoke-SCons @('target=template_debug')
+    Invoke-SCons @('target=template_release')
+    $version = Get-TemplateVersion
+    $templateDir = Join-Path (Join-Path $env:APPDATA 'Godot\export_templates') $version
+    New-Item -ItemType Directory -Force -Path $templateDir | Out-Null
+    $targets = @(
+        @{ Built = "godot.windows.template_debug.x86_64.$objectSuffix.exe"; Installed = 'windows_debug_x86_64.exe' },
+        @{ Built = "godot.windows.template_release.x86_64.$objectSuffix.exe"; Installed = 'windows_release_x86_64.exe' }
+    )
+    foreach ($target in $targets) {
+        $from = Join-Path "$source\bin" $target.Built
+        if (-not (Test-Path -LiteralPath $from)) { throw "Template binary not found: $from" }
+        $info = Get-Item -LiteralPath $from
+        Write-Host ("Source: {0}  {1:yyyy-MM-dd HH:mm}" -f $info.Name, $info.LastWriteTime)
+        Copy-Item -LiteralPath $from -Destination (Join-Path $templateDir $target.Installed) -Force
+    }
+    Write-Host "Templates ($Configuration) installed to: $templateDir"
+    Get-ChildItem -LiteralPath $templateDir -File | ForEach-Object { Write-Host "  $($_.Name)  $($_.Length)" }
+    Write-Host "Ready: $templateDir"
+}
 Push-Location $source
 try {
     switch ($Action) {
@@ -92,6 +144,7 @@ try {
             Invoke-SCons @('target=template_debug')
             Invoke-SCons @('target=template_release')
         }
+        'InstallTemplates' { Install-ExportTemplates }
         'OpenRider' {
             $rider = if ($env:OENGINE_RIDER) { $env:OENGINE_RIDER } else { Join-Path $env:ProgramFiles 'JetBrains\Rider\bin\rider64.exe' }
             if (-not (Test-Path -LiteralPath $rider)) { throw 'Set OENGINE_RIDER to the installed rider64.exe path.' }

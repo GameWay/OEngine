@@ -73,6 +73,8 @@ private:
 		String description;
 		bool edit_multiline = false;
 		String suffix;
+		bool custom_suffix_color = false;
+		Color suffix_color;
 		Ref<TextParagraph> text_buf;
 		String language;
 		TextServer::StructuredTextParser st_parser = TextServer::STRUCTURED_TEXT_DEFAULT;
@@ -312,6 +314,9 @@ public:
 
 	void set_suffix(int p_column, String p_suffix);
 	String get_suffix(int p_column) const;
+	void set_custom_suffix_color(int p_column, const Color &p_color);
+	Color get_custom_suffix_color(int p_column) const;
+	void clear_custom_suffix_color(int p_column);
 
 	void set_icon(int p_column, const Ref<Texture2D> &p_icon);
 	Ref<Texture2D> get_icon(int p_column) const;
@@ -601,6 +606,7 @@ private:
 	void update_column(int p_col);
 	void update_item_cell(TreeItem *p_item, int p_col) const;
 	void update_item_cache(TreeItem *p_item) const;
+	void _draw_cell_text(const TreeItem::Cell &p_cell, const RID &p_ci, const Point2 &p_pos, const Color &p_color, int p_outline_size, const Color &p_outline_color) const;
 	void draw_item_rect(const TreeItem::Cell &p_cell, const Rect2i &p_rect, const Color &p_color, const Color &p_icon_color, int p_ol_size, const Color &p_ol_color, const RID &p_ci) const;
 	int draw_item(const Point2i &p_pos, const Point2 &p_draw_ofs, const Size2 &p_draw_size, TreeItem *p_item, int &r_self_height, const RID &p_ci);
 	void select_single_item(TreeItem *p_selected, TreeItem *p_current, int p_col, TreeItem *p_prev = nullptr, bool *r_in_range = nullptr, bool p_force_deselect = false);

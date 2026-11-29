@@ -68,6 +68,8 @@ const ID_LOCAL_HISTORY := 25
 const ID_SHOW_IN_FILESYSTEM := 26
 ## Pause after typing in the filter before the list is rebuilt.
 const FILTER_DELAY := 0.15
+const COMMIT_SIZE_BYTES := 2 * 1024 * 1024 * 1024
+const FILE_SIZE_BYTES := 100 * 1024 * 1024
 
 const OPT_AUTO_STAGE := 0
 const OPT_AUTO_ADD := 1
@@ -166,6 +168,8 @@ var _known_ready := false
 ## The status the tree was last built from, rebuilt from as the filter changes.
 var _last_entries: Array = []
 var _change_stats: Dictionary = {}
+## Metadata snapshot, shared by every row; no filesystem calls while drawing.
+var _file_sizes: Dictionary = {}
 ## Shows only the files whose path contains its text; conflicts always show.
 var _filter: LineEdit
 ## Bumped by every filter edit, so only the last one rebuilds the list.
@@ -370,9 +374,15 @@ func _on_polled(snapshot: Dictionary) -> void:
 func _content_signature(entries: Array) -> String:
 	var root: String = _repo.get_repo_root()
 	var parts: Array = []
+	var sizes := {}
 	for entry in entries:
 		var abs_path := root.path_join(entry["path"])
-		parts.append(FileAccess.get_modified_time(abs_path) if FileAccess.file_exists(abs_path) else 0)
+		# Metadata only, no file reads or recursive directory scans.
+		var exists := FileAccess.file_exists(abs_path)
+		var size := maxi(0, FileAccess.get_size(abs_path)) if exists else 0
+		sizes[entry["path"]] = size
+		parts.append("%d:%d" % [FileAccess.get_modified_time(abs_path) if exists else 0, size])
+	_file_sizes = sizes # Drop paths that are no longer changed.
 	return ",".join(parts)
 
 
@@ -505,6 +515,7 @@ func refresh(status_entries: Variant = null) -> void:
 		tracked_count += count
 		group.set_text(TEXT_COLUMN, "%s %s%s  %s %s" % ["●" if is_active else "○", name, "  ⎇" if name == current_branch else "", _count_label(count, counts.get(name, 0)), "file" if counts.get(name, 0) == 1 else "files"])
 		group.set_custom_color(TEXT_COLUMN, Color(0.68, 0.85, 1.0) if is_active else Color(0.75, 0.75, 0.78))
+		_set_size_summary(group, agg["bytes"], agg["large"])
 		_set_tristate(group, count, agg["staged"], agg["touched"])
 		group.collapsed = count == 0
 		# Hide empty inactive changelists (still reachable via "Move to
@@ -515,10 +526,13 @@ func refresh(status_entries: Variant = null) -> void:
 
 	conflict_group.set_text(TEXT_COLUMN, "⚠ Conflicts  %d %s — resolve, then Continue" % [conflict_count, "file" if conflict_count == 1 else "files"])
 	conflict_group.set_visible(conflict_count > 0)
+	var conflict_agg := _aggregate_files(conflict_group)
+	_set_size_summary(conflict_group, conflict_agg["bytes"], conflict_agg["large"])
 
 	var untracked_agg := _aggregate_files(untracked_group)
 	var untracked_count: int = untracked_agg["count"]
 	untracked_group.set_text(TEXT_COLUMN, "New Files  %s — not in Git yet, check to add to \"%s\"" % [_count_label(untracked_count, counts.get("", 0)), _changelist_state["active"]])
+	_set_size_summary(untracked_group, untracked_agg["bytes"], untracked_agg["large"])
 	untracked_group.collapsed = untracked_count == 0
 	untracked_group.set_visible(untracked_count > 0)
 	spacer.set_visible(untracked_count > 0)
@@ -1064,6 +1078,8 @@ func _add_conflict_item(group: TreeItem, folder_cache: Dictionary, path: String)
 	var parent := TreeFolders.get_or_create_folder(_tree, group, folder_cache, path.get_base_dir(), TEXT_COLUMN)
 	var item := _tree.create_item(parent)
 	item.set_text(TEXT_COLUMN, "!  %s" % path.get_file())
+	var size: int = _file_sizes.get(path, 0)
+	item.set_text(TEXT_COLUMN, item.get_text(TEXT_COLUMN) + " " + _size_label(size, int(size > FILE_SIZE_BYTES)))
 	item.set_custom_color(TEXT_COLUMN, GitIcons.COLOR_DELETED)
 	item.set_metadata(0, { "kind": "conflict_file", "path": path, "staged": false, "status": GitStatusFlags.CONFLICTED })
 	item.set_tooltip_text(TEXT_COLUMN, "%s — conflicted\nDouble-click to resolve side by side. Right-click: Accept Ours / Theirs, or Mark Resolved after editing it yourself." % path)
@@ -1220,7 +1236,9 @@ func _aggregate_files(item: TreeItem) -> Dictionary:
 	var total := 0
 	var staged := 0
 	var touched := 0
-	if kind == "file":
+	var bytes: int = _file_sizes.get(meta.get("path", ""), 0) if kind in ["file", "untracked_file", "conflict_file"] else 0
+	var large := int(bytes > FILE_SIZE_BYTES)
+	if kind in ["file", "conflict_file"]:
 		total = 1
 		staged = 1 if item.is_checked(CHECKBOX_COLUMN) else 0
 		touched = 1 if meta["staged"] else 0
@@ -1232,15 +1250,35 @@ func _aggregate_files(item: TreeItem) -> Dictionary:
 		total += r["count"]
 		staged += r["staged"]
 		touched += r["touched"]
+		bytes += r["bytes"]
+		large += r["large"]
 		child = child.get_next()
 
 	if kind == "folder":
 		var base_name: String = meta.get("name", "")
-		item.set_text(TEXT_COLUMN, "%s  %d %s" % [base_name, total, "file" if total == 1 else "files"])
+		item.set_text(TEXT_COLUMN, "%s %s  %d %s" % [base_name, _size_label(bytes, large), total, "file" if total == 1 else "files"])
+		_set_size_summary(item, bytes, large, false)
 		if item.get_cell_mode(CHECKBOX_COLUMN) == TreeItem.CELL_MODE_CHECK:
 			_set_tristate(item, total, staged, touched)
 
-	return { "count": total, "staged": staged, "touched": touched }
+	return { "count": total, "staged": staged, "touched": touched, "bytes": bytes, "large": large }
+
+
+static func _size_label(bytes: int, large: int) -> String:
+	var label := String.humanize_size(bytes)
+	if bytes > COMMIT_SIZE_BYTES:
+		label += " ⚠ >2 GiB"
+	if large > 0:
+		label += " ⚠ %d >100 MiB" % large
+	return label
+
+
+func _set_size_summary(item: TreeItem, bytes: int, large: int, suffix := true) -> void:
+	if suffix:
+		item.set_suffix(TEXT_COLUMN, _size_label(bytes, large))
+	item.set_tooltip_text(TEXT_COLUMN, "Changed files shown in this group: %s (%d bytes).\nFiles over 100 MiB: %d. Size guide: 2 GiB.\nWorking-tree sizes, including unchecked and new files; deleted or unavailable files contribute 0.\nThe compressed Git pack / LFS upload size can differ." % [String.humanize_size(bytes), bytes, large])
+	if bytes > COMMIT_SIZE_BYTES or large > 0:
+		item.set_custom_color(TEXT_COLUMN, GitIcons.COLOR_DELETED)
 
 
 ## Checked when every file is fully staged, indeterminate when anything is staged at all.
@@ -1274,6 +1312,8 @@ func _add_file_item(group_root: TreeItem, folder_cache: Dictionary, path: String
 	item.set_checked(CHECKBOX_COLUMN, staged and not partial)
 	item.set_indeterminate(CHECKBOX_COLUMN, partial)
 	item.set_text(TEXT_COLUMN, "%s  %s" % [GitIcons.status_letter(status), path.get_file()])
+	var size: int = _file_sizes.get(path, 0)
+	item.set_text(TEXT_COLUMN, item.get_text(TEXT_COLUMN) + " " + _size_label(size, int(size > FILE_SIZE_BYTES)))
 	item.set_custom_color(TEXT_COLUMN, GitIcons.status_color(status))
 	if _change_stats.has(path):
 		var stats: Dictionary = _change_stats[path]

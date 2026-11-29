@@ -57,6 +57,13 @@
 				Resets the color for the given column to default.
 			</description>
 		</method>
+		<method name="clear_custom_suffix_color">
+			<return type="void" />
+			<param index="0" name="column" type="int" />
+			<description>
+				Restores the suffix to the column's text color.
+			</description>
+		</method>
 		<method name="create_child">
 			<return type="TreeItem" />
 			<param index="0" name="index" type="int" default="-1" />
@@ -215,6 +222,13 @@
 			<param index="0" name="column" type="int" />
 			<description>
 				Returns the given column's custom [StyleBox] used to draw the background.
+			</description>
+		</method>
+		<method name="get_custom_suffix_color" qualifiers="const">
+			<return type="Color" />
+			<param index="0" name="column" type="int" />
+			<description>
+				Returns the suffix color set with [method set_custom_suffix_color], or [code]Color()[/code] if no custom suffix color is set.
 			</description>
 		</method>
 		<method name="get_description" qualifiers="const">
@@ -704,6 +718,14 @@
 			<description>
 				Sets the given column's custom [StyleBox] used to draw the background.
 				[b]Note:[/b] If a custom background color is set, the [StyleBox] will be drawn in front of it.
+			</description>
+		</method>
+		<method name="set_custom_suffix_color">
+			<return type="void" />
+			<param index="0" name="column" type="int" />
+			<param index="1" name="color" type="Color" />
+			<description>
+				Sets a color for the suffix independently of the column's text color. Use [method clear_custom_suffix_color] to restore the column's text color.
 			</description>
 		</method>
 		<method name="set_description">

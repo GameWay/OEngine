@@ -580,6 +580,33 @@ String TreeItem::get_suffix(int p_column) const {
 	return cells[p_column].suffix;
 }
 
+void TreeItem::set_custom_suffix_color(int p_column, const Color &p_color) {
+	ERR_FAIL_INDEX(p_column, cells.size());
+	if (cells[p_column].custom_suffix_color && cells[p_column].suffix_color == p_color) {
+		return;
+	}
+	cells.write[p_column].custom_suffix_color = true;
+	cells.write[p_column].suffix_color = p_color;
+	cells.write[p_column].cached_minimum_size_dirty = true;
+	_changed_notify(p_column);
+}
+
+Color TreeItem::get_custom_suffix_color(int p_column) const {
+	ERR_FAIL_INDEX_V(p_column, cells.size(), Color());
+	return cells[p_column].custom_suffix_color ? cells[p_column].suffix_color : Color();
+}
+
+void TreeItem::clear_custom_suffix_color(int p_column) {
+	ERR_FAIL_INDEX(p_column, cells.size());
+	if (!cells[p_column].custom_suffix_color) {
+		return;
+	}
+	cells.write[p_column].custom_suffix_color = false;
+	cells.write[p_column].suffix_color = Color();
+	cells.write[p_column].cached_minimum_size_dirty = true;
+	_changed_notify(p_column);
+}
+
 void TreeItem::set_icon(int p_column, const Ref<Texture2D> &p_icon) {
 	ERR_FAIL_INDEX(p_column, cells.size());
 
@@ -1896,6 +1923,9 @@ void TreeItem::_bind_methods() {
 
 	ClassDB::bind_method(D_METHOD("set_suffix", "column", "text"), &TreeItem::set_suffix);
 	ClassDB::bind_method(D_METHOD("get_suffix", "column"), &TreeItem::get_suffix);
+	ClassDB::bind_method(D_METHOD("set_custom_suffix_color", "column", "color"), &TreeItem::set_custom_suffix_color);
+	ClassDB::bind_method(D_METHOD("get_custom_suffix_color", "column"), &TreeItem::get_custom_suffix_color);
+	ClassDB::bind_method(D_METHOD("clear_custom_suffix_color", "column"), &TreeItem::clear_custom_suffix_color);
 
 	ClassDB::bind_method(D_METHOD("set_icon", "column", "texture"), &TreeItem::set_icon);
 	ClassDB::bind_method(D_METHOD("get_icon", "column"), &TreeItem::get_icon);
@@ -2150,6 +2180,29 @@ Rect2i Tree::convert_rtl_rect(const Rect2i &p_rect) const {
 	return p_rect;
 }
 
+void Tree::_draw_cell_text(const TreeItem::Cell &p_cell, const RID &p_ci, const Point2 &p_pos, const Color &p_color, int p_outline_size, const Color &p_outline_color) const {
+	if (p_outline_size > 0 && p_outline_color.a > 0) {
+		p_cell.text_buf->draw_outline(p_ci, p_pos, p_outline_size, p_outline_color);
+	}
+	p_cell.text_buf->draw(p_ci, p_pos, p_color);
+	if (!p_cell.custom_suffix_color || p_cell.suffix.is_empty()) {
+		return;
+	}
+	const Ref<Font> font = p_cell.custom_font.is_valid() ? p_cell.custom_font : theme_cache.font;
+	const int font_size = p_cell.custom_font_size > 0 ? p_cell.custom_font_size : theme_cache.font_size;
+	for (int line = 0; line < p_cell.text_buf->get_line_count(); line++) {
+		if (!p_cell.text_buf->get_line_objects(line).has(SNAME("_tree_suffix"))) {
+			continue;
+		}
+		const Rect2 rect = p_cell.text_buf->get_line_object_rect(line, SNAME("_tree_suffix"));
+		const Point2 baseline = p_pos + rect.position + Point2(0, font->get_ascent(font_size));
+		if (p_outline_size > 0 && p_outline_color.a > 0) {
+			font->draw_string_outline(p_ci, baseline, p_cell.suffix, HORIZONTAL_ALIGNMENT_LEFT, rect.size.x, font_size, p_outline_size, p_outline_color);
+		}
+		font->draw_string(p_ci, baseline, p_cell.suffix, HORIZONTAL_ALIGNMENT_LEFT, rect.size.x, font_size, p_cell.suffix_color);
+	}
+}
+
 void Tree::draw_item_rect(const TreeItem::Cell &p_cell, const Rect2i &p_rect, const Color &p_color, const Color &p_icon_color, int p_ol_size, const Color &p_ol_color, const RID &p_ci) const {
 	ERR_FAIL_COND(theme_cache.font.is_null());
 
@@ -2196,10 +2249,7 @@ void Tree::draw_item_rect(const TreeItem::Cell &p_cell, const Rect2i &p_rect, co
 		if (ts.width > 0) {
 			Point2 draw_pos = rect.position;
 			draw_pos.y += Math::floor((rect.size.y - p_cell.text_buf->get_size().y) * 0.5);
-			if (p_ol_size > 0 && p_ol_color.a > 0) {
-				p_cell.text_buf->draw_outline(ci, draw_pos, p_ol_size, p_ol_color);
-			}
-			p_cell.text_buf->draw(ci, draw_pos, p_color);
+			_draw_cell_text(p_cell, ci, draw_pos, p_color, p_ol_size, p_ol_color);
 		}
 		rect.position.x += ts.width + theme_cache.icon_h_separation;
 	}
@@ -2218,10 +2268,7 @@ void Tree::draw_item_rect(const TreeItem::Cell &p_cell, const Rect2i &p_rect, co
 	if (!rtl && ts.width > 0) {
 		Point2 draw_pos = rect.position;
 		draw_pos.y += Math::floor((rect.size.y - p_cell.text_buf->get_size().y) * 0.5);
-		if (p_ol_size > 0 && p_ol_color.a > 0) {
-			p_cell.text_buf->draw_outline(ci, draw_pos, p_ol_size, p_ol_color);
-		}
-		p_cell.text_buf->draw(ci, draw_pos, p_color);
+		_draw_cell_text(p_cell, ci, draw_pos, p_color, p_ol_size, p_ol_color);
 	}
 }
 
@@ -2266,7 +2313,9 @@ void Tree::update_item_cell(TreeItem *p_item, int p_col) const {
 		if (!valtext.is_empty()) {
 			valtext += " ";
 		}
-		valtext += p_item->cells[p_col].suffix;
+		if (!p_item->cells[p_col].custom_suffix_color) {
+			valtext += p_item->cells[p_col].suffix;
+		}
 	}
 
 	if (p_item->cells[p_col].text_direction == Control::TEXT_DIRECTION_INHERITED) {
@@ -2290,6 +2339,12 @@ void Tree::update_item_cell(TreeItem *p_item, int p_col) const {
 	}
 	const String &lang = p_item->cells[p_col].language.is_empty() ? _get_locale() : p_item->cells[p_col].language;
 	p_item->cells.write[p_col].text_buf->add_string(valtext, font, font_size, lang);
+	if (p_item->cells[p_col].custom_suffix_color && !p_item->cells[p_col].suffix.is_empty()) {
+		// An inline object reserves the suffix's space without tinting it with the cell text.
+		const Size2 suffix_size = font->get_string_size(p_item->cells[p_col].suffix, HORIZONTAL_ALIGNMENT_LEFT, -1, font_size);
+		p_item->cells.write[p_col].text_buf->add_object(SNAME("_tree_suffix"), suffix_size, InlineAlignment(INLINE_ALIGNMENT_TO_BASELINE | INLINE_ALIGNMENT_BASELINE_TO), 1, font->get_ascent(font_size));
+		valtext += String::chr(0xfffc); // Include the inline object in structured text ranges.
+	}
 
 	BitField<TextServer::LineBreakFlag> break_flags = TextServer::BREAK_MANDATORY | p_item->cells[p_col].autowrap_trim_flags;
 	switch (p_item->cells.write[p_col].autowrap_mode) {
@@ -2627,15 +2682,9 @@ int Tree::draw_item(const Point2i &p_pos, const Point2 &p_draw_ofs, const Size2 
 						int cell_width = item_rect.size.x - downarrow->get_width();
 
 						if (rtl) {
-							if (outline_size > 0 && font_outline_color.a > 0) {
-								p_item->cells[i].text_buf->draw_outline(ci, text_pos + Vector2(cell_width - text_width, 0), outline_size, font_outline_color);
-							}
-							p_item->cells[i].text_buf->draw(ci, text_pos + Vector2(cell_width - text_width, 0), cell_color);
+							_draw_cell_text(p_item->cells[i], ci, text_pos + Vector2(cell_width - text_width, 0), cell_color, outline_size, font_outline_color);
 						} else {
-							if (outline_size > 0 && font_outline_color.a > 0) {
-								p_item->cells[i].text_buf->draw_outline(ci, text_pos, outline_size, font_outline_color);
-							}
-							p_item->cells[i].text_buf->draw(ci, text_pos, cell_color);
+							_draw_cell_text(p_item->cells[i], ci, text_pos, cell_color, outline_size, font_outline_color);
 						}
 
 						Point2i arrow_pos = item_rect.position;
@@ -2649,15 +2698,9 @@ int Tree::draw_item(const Point2i &p_pos, const Point2 &p_draw_ofs, const Size2 
 						int cell_width = item_rect.size.x - updown->get_width();
 
 						if (rtl) {
-							if (outline_size > 0 && font_outline_color.a > 0) {
-								p_item->cells[i].text_buf->draw_outline(ci, text_pos + Vector2(cell_width - text_width, 0), outline_size, font_outline_color);
-							}
-							p_item->cells[i].text_buf->draw(ci, text_pos + Vector2(cell_width - text_width, 0), cell_color);
+							_draw_cell_text(p_item->cells[i], ci, text_pos + Vector2(cell_width - text_width, 0), cell_color, outline_size, font_outline_color);
 						} else {
-							if (outline_size > 0 && font_outline_color.a > 0) {
-								p_item->cells[i].text_buf->draw_outline(ci, text_pos, outline_size, font_outline_color);
-							}
-							p_item->cells[i].text_buf->draw(ci, text_pos, cell_color);
+							_draw_cell_text(p_item->cells[i], ci, text_pos, cell_color, outline_size, font_outline_color);
 						}
 
 						if (!p_item->cells[i].editable) {

@@ -74,6 +74,7 @@ Dev использует `dev_build=yes optimize=none debug_symbols=yes`.
 .\tools\oengine\Godot.ps1 -Action Build -Configuration 'Engine Shipping'
 .\tools\oengine\Godot.ps1 -Action Build -Configuration 'Engine Mono'
 .\tools\oengine\Godot.ps1 -Action Build -Configuration 'Engine Mono Shipping'
+.\tools\oengine\Godot.ps1 -Action InstallTemplates
 ```
 
 `Projects` создаёт solution, проекты, свойства всех четырёх конфигураций и профили
@@ -87,6 +88,17 @@ Rider без компиляции движка. После генерации о
 (двойной клик или `EngineShipping.bat [Build|Rebuild] [потоки]`): ждёт закрытия
 запущенного редактора, иначе публикация в Package не пройдёт, затем выполняет
 Build `Engine Shipping`.
+
+`InstallTemplates` собирает `template_debug` и `template_release` и ставит их туда,
+где их ищет редактор: `%APPDATA%\Godot\export_templates\<версия>\` как
+`windows_debug_x86_64.exe` и `windows_release_x86_64.exe`. Папка версии читается из
+сгенерированного `core/version_generated.gen.h` и равна `GODOT_VERSION_FULL_CONFIG` —
+номер, статус и суффикс модулей (`4.8.rc` или `4.8.rc.mono`). Экспортировать нужно
+редактором того же варианта: он ищет шаблоны только в своей папке. По умолчанию
+команда собирает non-Mono `Engine` — из него экспортируется проект; для C# укажите
+`-Configuration 'Engine Mono'`. `BuildTemplates` только собирает шаблоны в `bin`
+(по умолчанию для `Engine Mono`) и ничего не устанавливает. Двойной клик —
+`tools\oengine\EngineTemplates.bat [потоки]`.
 
 Build только собирает выбранный вариант и публикует его файлы в Package.
 Run/Play и Debug сначала выполняют Build, затем запускают выбранный редактор.
