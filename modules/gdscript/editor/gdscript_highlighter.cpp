@@ -41,14 +41,48 @@
 #include "editor/settings/editor_settings.h"
 #include "scene/gui/text_edit.h"
 
-// Fills `r_constants` with the names of the constants declared by `p_script` and its base scripts.
-static void _collect_script_constants(const Ref<Script> &p_script, HashSet<StringName> &r_constants) {
+// A named enum is exposed as a single constant holding a dictionary of its values, so its values
+// are not constants of the script on their own. A plain dictionary constant is not an enum: its
+// keys are strings, while an enum dictionary is keyed by names.
+static bool _get_enum_values(const Variant &p_value, LocalVector<StringName> &r_values) {
+	if (p_value.get_type() != Variant::DICTIONARY) {
+		return false;
+	}
+	const Dictionary values = p_value;
+	if (values.is_empty()) {
+		return false;
+	}
+	const Array keys = values.keys();
+	for (int i = 0; i < keys.size(); i++) {
+		const Variant key = keys[i];
+		if (key.get_type() != Variant::STRING_NAME) {
+			return false;
+		}
+		if (values.get(key, Variant()).get_type() != Variant::INT) {
+			return false;
+		}
+		r_values.push_back(key);
+	}
+	return true;
+}
+
+// Fills `r_constants` with the names of the constants and `r_enums` with the names of the enums
+// declared by `p_script` and its base scripts.
+static void _collect_script_constants(const Ref<Script> &p_script, HashSet<StringName> &r_constants, HashSet<StringName> &r_enums) {
 	Ref<Script> scr = p_script;
 	while (scr.is_valid()) {
 		HashMap<StringName, Variant> constants;
 		scr->get_constants(&constants);
 		for (const KeyValue<StringName, Variant> &E : constants) {
-			r_constants.insert(E.key);
+			LocalVector<StringName> enum_values;
+			if (_get_enum_values(E.value, enum_values)) {
+				r_enums.insert(E.key);
+				for (const StringName &E_value : enum_values) {
+					r_constants.insert(E_value);
+				}
+			} else {
+				r_constants.insert(E.key);
+			}
 		}
 		scr = scr->get_base_script();
 	}
@@ -81,6 +115,7 @@ Dictionary GDScriptSyntaxHighlighter::_get_line_syntax_highlighting_impl(int p_l
 	bool in_constant_declaration = false; // The word being highlighted is the name declared after `const`.
 	bool in_constant_reference = false; // The word being highlighted is a constant of the edited script.
 	bool in_foreign_constant = false; // The word being highlighted is a constant of another script.
+	bool in_enum_name = false; // The word being highlighted is the name of an enum.
 
 	bool in_function_name = false; // Any call.
 	bool in_function_declaration = false; // Only declaration.
@@ -483,6 +518,7 @@ Dictionary GDScriptSyntaxHighlighter::_get_line_syntax_highlighting_impl(int p_l
 			String word = str.substr(j, to - j);
 			in_constant_reference = false;
 			in_foreign_constant = false;
+			in_enum_name = enum_names.has(word);
 			// The name declared right after `const` is a constant, not a plain identifier.
 			if (prev_text == GDScriptTokenizer::get_token_name(GDScriptTokenizer::Token::TK_CONST)) {
 				in_constant_declaration = true;
@@ -665,6 +701,7 @@ Dictionary GDScriptSyntaxHighlighter::_get_line_syntax_highlighting_impl(int p_l
 			in_constant_declaration = false;
 			in_constant_reference = false;
 			in_foreign_constant = false;
+			in_enum_name = false;
 			in_lambda = false;
 			in_member_variable = false;
 
@@ -748,6 +785,9 @@ Dictionary GDScriptSyntaxHighlighter::_get_line_syntax_highlighting_impl(int p_l
 		} else if (expect_type) {
 			next_type = TYPE;
 			color = type_color;
+		} else if (in_enum_name) {
+			next_type = TYPE;
+			color = enum_type_color;
 		} else if (in_constant_declaration || in_constant_reference || in_foreign_constant) {
 			next_type = CONSTANT;
 			color = constant_color;
@@ -816,7 +856,7 @@ void GDScriptSyntaxHighlighter::_learn_class_constants(const StringName &p_class
 
 	if (ScriptServer::is_global_class(p_class_name)) {
 		Ref<Script> scr = ResourceLoader::load(ScriptServer::get_global_class_path(String(p_class_name)));
-		_collect_script_constants(scr, foreign_constants);
+		_collect_script_constants(scr, foreign_constants, enum_names);
 		return;
 	}
 
@@ -826,7 +866,7 @@ void GDScriptSyntaxHighlighter::_learn_class_constants(const StringName &p_class
 	const ProjectSettings::AutoloadInfo *autoload = autoloads.getptr(p_class_name);
 	if (autoload != nullptr && autoload->is_singleton && !autoload->path.is_empty() && autoload->path.get_extension() == "gd") {
 		Ref<Script> scr = ResourceLoader::load(autoload->path);
-		_collect_script_constants(scr, foreign_constants);
+		_collect_script_constants(scr, foreign_constants, enum_names);
 		return;
 	}
 
@@ -845,6 +885,7 @@ void GDScriptSyntaxHighlighter::_update_cache() {
 	member_keywords.clear();
 	script_constants.clear();
 	foreign_constants.clear();
+	enum_names.clear();
 	scanned_classes.clear();
 	global_functions.clear();
 	color_regions.clear();
@@ -856,6 +897,7 @@ void GDScriptSyntaxHighlighter::_update_cache() {
 	number_color = EDITOR_GET("text_editor/theme/highlighting/number_color");
 	member_variable_color = EDITOR_GET("text_editor/theme/highlighting/member_variable_color");
 	constant_color = EDITOR_GET("text_editor/theme/highlighting/constant_color");
+	enum_type_color = EDITOR_GET("text_editor/theme/highlighting/user_type_color");
 
 	/* Engine types. */
 	const Color types_color = EDITOR_GET("text_editor/theme/highlighting/engine_type_color");
@@ -1047,6 +1089,16 @@ void GDScriptSyntaxHighlighter::_update_cache() {
 			HashMap<StringName, Variant> scr_constant_list;
 			scr_class->get_constants(&scr_constant_list);
 			for (const KeyValue<StringName, Variant> &E : scr_constant_list) {
+				// An enum name is drawn like a class; its values are drawn like constants.
+				LocalVector<StringName> enum_values;
+				if (_get_enum_values(E.value, enum_values)) {
+					enum_names.insert(E.key);
+					for (const StringName &E_value : enum_values) {
+						member_keywords[E_value] = constant_color;
+						script_constants.insert(E_value);
+					}
+					continue;
+				}
 				member_keywords[E.key.string()] = constant_color;
 				script_constants.insert(E.key);
 				// `const Foo := preload(...)` holds another script: learn its constants right
@@ -1054,7 +1106,7 @@ void GDScriptSyntaxHighlighter::_update_cache() {
 				if (E.value.get_type() == Variant::OBJECT) {
 					Ref<Script> preloaded = E.value;
 					if (preloaded.is_valid()) {
-						_collect_script_constants(preloaded, foreign_constants);
+						_collect_script_constants(preloaded, foreign_constants, enum_names);
 					}
 				}
 			}

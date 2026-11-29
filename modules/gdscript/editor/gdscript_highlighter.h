@@ -66,6 +66,8 @@ private:
 	// Constants of the other scripts, learned on demand for `SomeClass.CONSTANT` references.
 	HashSet<StringName> foreign_constants;
 	HashSet<StringName> scanned_classes;
+	// Names of enums: drawn with the class color, while their values stay constants.
+	HashSet<StringName> enum_names;
 	HashSet<StringName> global_functions;
 
 	enum Type {
@@ -96,6 +98,7 @@ private:
 	Color number_color;
 	Color member_variable_color;
 	Color constant_color;
+	Color enum_type_color;
 	Color string_color;
 	Color placeholder_color;
 	Color node_path_color;
