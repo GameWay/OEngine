@@ -32,6 +32,7 @@
 
 #include "editor/docks/editor_dock.h"
 
+class PopupMenu;
 class Script;
 class Tree;
 
@@ -47,6 +48,15 @@ class GDScriptProblemsPanel : public EditorDock {
 	HashMap<int, HashMap<String, Snapshot>> snapshots;
 	uint64_t revision = 0;
 	Tree *tree = nullptr;
+	PopupMenu *context_menu = nullptr;
+	enum MenuOption {
+		COPY_ROW,
+		COPY_ALL,
+	};
+	int dragged_separator = -1;
+	float drag_start_x = 0;
+	int drag_widths[3] = {};
+	String context_row;
 	bool refresh_pending = false;
 
 	void _diagnostics_updated(const String &p_path, const Array &p_diagnostics, int p_client_id);
@@ -57,6 +67,12 @@ class GDScriptProblemsPanel : public EditorDock {
 	void _queue_refresh();
 	void _refresh();
 	void _item_activated();
+	float _separator_position(int p_column) const;
+	int _separator_at(const Vector2 &p_position) const;
+	void _draw_separators();
+	void _tree_gui_input(const Ref<InputEvent> &p_event);
+	void _show_context_menu(const Vector2 &p_position, MouseButton p_button);
+	void _menu_option(int p_option);
 	void _update_indicator(bool p_errors, bool p_warnings);
 
 protected:
