@@ -789,6 +789,7 @@ void EditorSettings::_load_defaults(Ref<ConfigFile> p_extra_config) {
 		"text_editor/theme/highlighting/number_color",
 		"text_editor/theme/highlighting/function_color",
 		"text_editor/theme/highlighting/member_variable_color",
+		"text_editor/theme/highlighting/constant_color",
 		"text_editor/theme/highlighting/mark_color",
 		"text_editor/theme/highlighting/warning_underline_color",
 		"text_editor/theme/highlighting/error_underline_color",
@@ -1995,6 +1996,7 @@ HashMap<StringName, Color> EditorSettings::get_godot2_text_editor_theme() {
 	colors["text_editor/theme/highlighting/number_color"] = Color(0.92, 0.58, 0.2);
 	colors["text_editor/theme/highlighting/function_color"] = Color(0.4, 0.64, 0.81);
 	colors["text_editor/theme/highlighting/member_variable_color"] = Color(0.9, 0.31, 0.35);
+	colors["text_editor/theme/highlighting/constant_color"] = Color(1.0, 0.9569, 0.4902);
 	colors["text_editor/theme/highlighting/mark_color"] = Color(1.0, 0.4, 0.4, 0.4);
 	colors["text_editor/theme/highlighting/warning_color"] = Color(1.0, 0.8, 0.4, 0.1);
 	colors["text_editor/theme/highlighting/bookmark_color"] = Color(0.08, 0.49, 0.98);

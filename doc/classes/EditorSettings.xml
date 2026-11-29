@@ -1765,6 +1765,10 @@
 		<member name="text_editor/theme/highlighting/completion_selected_color" type="Color" setter="" getter="">
 			The script editor's autocompletion box background color for the currently selected line.
 		</member>
+		<member name="text_editor/theme/highlighting/constant_color" type="Color" setter="" getter="">
+			The script editor's color for constants declared with [code]const[/code], including the constants of the edited script wherever they are referenced.
+			[b]Note:[/b] Engine integer constants (such as [code]KEY_ESCAPE[/code]) keep [member text_editor/theme/highlighting/member_variable_color].
+		</member>
 		<member name="text_editor/theme/highlighting/control_flow_keyword_color" type="Color" setter="" getter="">
 			The script editor's control flow keyword color (used for keywords like [code]if[/code], [code]for[/code], [code]return[/code], ...).
 		</member>
