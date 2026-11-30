@@ -88,6 +88,9 @@ class InspectorDock : public EditorDock {
 	MenuButton *resource_extra_button = nullptr;
 	LineEdit *search = nullptr;
 	VBoxContainer *script_container = nullptr;
+	// Row holding the property filter and the object menu. Hidden while there is nothing
+	// to filter, so it does not sit in the dock as a dead control.
+	HBoxContainer *property_tools_hb = nullptr;
 
 	MenuButton *object_menu = nullptr;
 	EditorObjectSelector *object_selector = nullptr;
@@ -131,6 +134,7 @@ class InspectorDock : public EditorDock {
 	void _menu_expand_revertable();
 	void _select_history(int p_idx);
 	void _prepare_history();
+	void _update_property_tools_visibility();
 
 	virtual void shortcut_input(const Ref<InputEvent> &p_event) override;
 

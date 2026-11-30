@@ -873,6 +873,11 @@ private:
 	// visible above the property filter no matter how far the list is scrolled.
 	VBoxContainer *script_container = nullptr;
 
+	// Set while update_tree() builds an editor, before the property filter is applied, so
+	// it tells whether the object exposes anything to show at all rather than whether the
+	// active filter currently matches. InspectorDock hides its filter row when false.
+	bool properties_present = false;
+
 	// Map used to cache the instantiated editors.
 	HashMap<StringName, List<EditorProperty *>> editor_property_map;
 	List<EditorInspectorSection *> sections;
@@ -1042,6 +1047,12 @@ public:
 	bool is_hiding_script() const;
 
 	void set_script_container(VBoxContainer *p_container);
+
+	// Whether the edited object produced at least one property editor. The property filter
+	// is ignored on purpose: while a filter matches nothing the list stays empty, yet the
+	// filter itself must remain reachable to be cleared.
+	bool has_properties() const { return properties_present; }
+
 	void set_hide_metadata(bool p_hide);
 	bool is_hiding_metadata() const;
 	void set_hidden_categories(BitField<HiddenCategories> p_flags);

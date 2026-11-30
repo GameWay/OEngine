@@ -5112,6 +5112,11 @@ void EditorInspector::update_tree() {
 			path = "";
 		}
 
+		// Reached a property the inspector is willing to draw. It is recorded before the
+		// filter is applied, so `has_properties()` answers whether the object exposes
+		// anything at all, not whether the active filter matches something.
+		properties_present = true;
+
 		// Ignore properties that do not fit the filter.
 		bool sub_inspector_use_filter = false;
 		if (use_filter && !filter.is_empty()) {
@@ -5809,6 +5814,10 @@ void EditorInspector::update_tree() {
 
 	// The minimum size of the properties could have changed.
 	update_minimum_size();
+
+	// The property list changed, so its surroundings may need to follow (the dock hides
+	// the filter row when the edited object has nothing to show).
+	emit_signal(SNAME("property_list_rebuilt"));
 }
 
 void EditorInspector::update_property(const String &p_prop) {
@@ -5866,6 +5875,7 @@ void EditorInspector::_clear(bool p_hide_plugins) {
 
 	property_selected = StringName();
 	property_focusable = -1;
+	properties_present = false;
 	editor_property_map.clear();
 	sections.clear();
 	pending.clear();
@@ -5903,6 +5913,11 @@ void EditorInspector::edit(Object *p_object) {
 		_clear();
 	}
 	per_array_page.clear();
+
+	// Nothing is known about the new object until update_tree() inspects it. Keeping the
+	// flag false in between stops the dock from showing a filter row for an object that
+	// turns out to have no properties, which can happen while the rebuild is deferred.
+	properties_present = false;
 
 	edited_object_id = p_object ? p_object->get_instance_id() : ObjectID();
 	object = p_object;
@@ -7004,6 +7019,7 @@ void EditorInspector::_bind_methods() {
 	ADD_SIGNAL(MethodInfo("property_edited", PropertyInfo(Variant::STRING, "property")));
 	ADD_SIGNAL(MethodInfo("property_toggled", PropertyInfo(Variant::STRING, "property"), PropertyInfo(Variant::BOOL, "checked")));
 	ADD_SIGNAL(MethodInfo("edited_object_changed"));
+	ADD_SIGNAL(MethodInfo("property_list_rebuilt"));
 	ADD_SIGNAL(MethodInfo("restart_requested"));
 }
 

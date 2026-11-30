@@ -578,6 +578,10 @@ void InspectorDock::update(Object *p_object) {
 
 	current = p_object;
 
+	// Keep the property filter row in step with what the inspector really shows: while a
+	// resource is edited the dock itself is updated with a null object.
+	_update_property_tools_visibility();
+
 	const bool is_object = p_object != nullptr;
 	const bool is_resource = is_object && p_object->is_class("Resource");
 	const bool is_text_file = is_object && p_object->is_class("TextFile");
@@ -653,6 +657,19 @@ void InspectorDock::update(Object *p_object) {
 	}
 }
 
+void InspectorDock::_update_property_tools_visibility() {
+	// Ask the inspector rather than this dock's own state: editing a resource goes
+	// through the inspector while `update()` is called with a null object.
+	Object *edited_object = inspector->get_edited_object();
+	bool show = edited_object != nullptr && !edited_object->is_class("TextFile");
+	if (show) {
+		// A filter that is already typed must stay reachable even when it matches nothing,
+		// otherwise it could only be cleared by selecting something else first.
+		show = inspector->has_properties() || !search->get_text().is_empty();
+	}
+	property_tools_hb->set_visible(show);
+}
+
 EditorPropertyNameProcessor::Style InspectorDock::get_property_name_style() const {
 	return property_name_style;
 }
@@ -726,6 +743,9 @@ void InspectorDock::shortcut_input(const Ref<InputEvent> &p_event) {
 	}
 
 	if (ED_IS_SHORTCUT("editor/open_search", p_event)) {
+		if (!property_tools_hb->is_visible()) {
+			return; // There is nothing to filter, and focusing a hidden line edit resolves to nothing.
+		}
 		search->grab_focus();
 		search->select_all();
 		accept_event();
@@ -840,8 +860,11 @@ InspectorDock::InspectorDock(EditorData &p_editor_data) {
 	script_container = memnew(VBoxContainer);
 	main_vb->add_child(script_container);
 
-	HBoxContainer *property_tools_hb = memnew(HBoxContainer);
+	property_tools_hb = memnew(HBoxContainer);
 	main_vb->add_child(property_tools_hb);
+	// Nothing is edited while the dock is being built, so the row starts out hidden
+	// and is shown again by update() as soon as there is something to filter.
+	property_tools_hb->hide();
 
 	search = memnew(LineEdit);
 	search->set_h_size_flags(Control::SIZE_EXPAND_FILL);
@@ -900,6 +923,9 @@ InspectorDock::InspectorDock(EditorData &p_editor_data) {
 
 	inspector = EditorInspector::create_default_inspector(search);
 	inspector->set_script_container(script_container);
+	// Rebuilding the property list is what makes the object go from having properties to
+	// having none (or the other way around), so the filter row follows every rebuild.
+	inspector->connect("property_list_rebuilt", callable_mp(this, &InspectorDock::_update_property_tools_visibility));
 	mc->add_child(inspector);
 	inspector->connect("resource_selected", callable_mp(this, &InspectorDock::_resource_selected));
 
