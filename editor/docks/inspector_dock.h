@@ -78,9 +78,8 @@ class InspectorDock : public EditorDock {
 
 	Object *current = nullptr;
 
-	Button *backward_button = nullptr;
-	PopupMenu *backward_popup = nullptr;
-	Button *forward_button = nullptr;
+	Button *history_button = nullptr;
+	PopupMenu *history_popup = nullptr;
 
 	EditorFileDialog *load_resource_dialog = nullptr;
 	CreateDialog *new_resource_dialog = nullptr;
@@ -126,9 +125,7 @@ class InspectorDock : public EditorDock {
 	void _resource_created();
 	void _resource_selected(const Ref<Resource> &p_res, const String &p_property);
 	void _files_moved(const String &p_old_file, const String &p_new_file);
-	void _edit_forward();
-	void _edit_back_pressed();
-	void _edit_back_input(const Ref<InputEvent> &p_event);
+	void _show_history();
 	void _menu_collapseall();
 	void _menu_expandall();
 	void _menu_expand_revertable();

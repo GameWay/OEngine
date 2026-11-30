@@ -326,7 +326,7 @@ void InspectorDock::_prepare_history() {
 
 	int history_to = MAX(0, editor_history->get_history_len() - 25);
 
-	backward_popup->clear();
+	history_popup->clear();
 
 	HashSet<ObjectID> already;
 	for (int i = editor_history->get_history_len() - 1; i >= history_to; i--) {
@@ -347,7 +347,7 @@ void InspectorDock::_prepare_history() {
 		if (i == editor_history->get_history_pos() && current) {
 			text += " " + TTR("(Current)");
 		}
-		backward_popup->add_icon_item(icon, text, i);
+		history_popup->add_icon_item(icon, text, i);
 	}
 }
 
@@ -399,34 +399,9 @@ void InspectorDock::_files_moved(const String &p_old_file, const String &p_new_f
 	}
 }
 
-void InspectorDock::_edit_forward() {
-	if (EditorNode::get_singleton()->get_editor_selection_history()->next()) {
-		EditorNode::get_singleton()->edit_current();
-
-		if (const EditorDebuggerRemoteObjects *robjs = Object::cast_to<EditorDebuggerRemoteObjects>(current)) {
-			EditorDebuggerNode::get_singleton()->set_remote_selection(robjs->remote_object_ids, robjs->debugger_id);
-		}
-	}
-}
-
-void InspectorDock::_edit_back_pressed() {
-	EditorSelectionHistory *editor_history = EditorNode::get_singleton()->get_editor_selection_history();
-	if ((current && editor_history->previous()) || editor_history->get_path_size() == 1) {
-		EditorNode::get_singleton()->edit_current();
-
-		if (const EditorDebuggerRemoteObjects *robjs = Object::cast_to<EditorDebuggerRemoteObjects>(current)) {
-			EditorDebuggerNode::get_singleton()->set_remote_selection(robjs->remote_object_ids, robjs->debugger_id);
-		}
-	}
-}
-
-void InspectorDock::_edit_back_input(const Ref<InputEvent> &p_event) {
-	const Ref<InputEventMouseButton> mb = p_event;
-
-	if (mb.is_valid() && mb->is_pressed() && mb->get_button_index() == MouseButton::RIGHT) {
-		backward_popup->set_position(backward_button->get_screen_position() + Vector2(0, backward_button->get_size().y));
-		backward_popup->popup();
-	}
+void InspectorDock::_show_history() {
+	history_popup->set_position(history_button->get_screen_position() + Vector2(0, history_button->get_size().y));
+	history_popup->popup();
 }
 
 void InspectorDock::_menu_collapseall() {
@@ -452,8 +427,6 @@ Container *InspectorDock::get_addon_area() {
 void InspectorDock::_notification(int p_what) {
 	switch (p_what) {
 		case NOTIFICATION_TRANSLATION_CHANGED: {
-			backward_button->set_tooltip_text(TTR("Go to previous edited object in history.") + "\n" + TTR("Right-click to show history of edited objects."));
-
 			update(current);
 			[[fallthrough]];
 		}
@@ -471,16 +444,10 @@ void InspectorDock::_notification(int p_what) {
 			resource_extra_popup->set_item_icon(resource_extra_popup->get_item_index(RESOURCE_SHOW_IN_FILESYSTEM), get_editor_theme_icon(SNAME("ShowInFileSystem")));
 			resource_extra_popup->set_item_icon(resource_extra_popup->get_item_index(OBJECT_REQUEST_HELP), get_editor_theme_icon(SNAME("Help")));
 
-			if (is_layout_rtl()) {
-				backward_button->set_button_icon(get_editor_theme_icon(SNAME("Forward")));
-				forward_button->set_button_icon(get_editor_theme_icon(SNAME("Back")));
-			} else {
-				backward_button->set_button_icon(get_editor_theme_icon(SNAME("Back")));
-				forward_button->set_button_icon(get_editor_theme_icon(SNAME("Forward")));
-			}
+			history_button->set_button_icon(get_editor_theme_icon(SNAME("History")));
 
 			const int icon_width = get_theme_constant(SNAME("class_icon_size"), EditorStringName(Editor));
-			backward_popup->add_theme_constant_override("icon_max_width", icon_width);
+			history_popup->add_theme_constant_override("icon_max_width", icon_width);
 
 			object_menu->set_button_icon(get_editor_theme_icon(SNAME("Tools")));
 			search->set_right_icon(get_editor_theme_icon(SNAME("Search")));
@@ -571,8 +538,8 @@ void InspectorDock::clear() {
 void InspectorDock::update(Object *p_object) {
 	EditorSelectionHistory *editor_history = EditorNode::get_singleton()->get_editor_selection_history();
 
-	backward_button->set_disabled(editor_history->is_at_beginning());
-	forward_button->set_disabled(editor_history->is_at_end());
+	// Nothing to list until something has been edited.
+	history_button->set_disabled(editor_history->get_history_len() == 0);
 
 	object_selector->update_path();
 
@@ -785,25 +752,18 @@ InspectorDock::InspectorDock(EditorData &p_editor_data) {
 	button_hb->add_theme_constant_override("separation", 0);
 	general_options_hb->add_child(button_hb);
 
-	backward_button = memnew(Button);
-	backward_button->set_theme_type_variation(SceneStringName(FlatButton));
-	backward_button->set_disabled(true);
-	button_hb->add_child(backward_button);
-	backward_button->connect(SceneStringName(pressed), callable_mp(this, &InspectorDock::_edit_back_pressed));
-	backward_button->connect(SceneStringName(gui_input), callable_mp(this, &InspectorDock::_edit_back_input));
+	history_button = memnew(Button);
+	history_button->set_theme_type_variation(SceneStringName(FlatButton));
+	history_button->set_tooltip_text(TTRC("Show the history of edited objects."));
+	history_button->set_disabled(true);
+	button_hb->add_child(history_button);
+	history_button->connect(SceneStringName(pressed), callable_mp(this, &InspectorDock::_show_history));
 
-	backward_popup = memnew(PopupMenu);
-	backward_popup->set_auto_translate_mode(AUTO_TRANSLATE_MODE_DISABLED);
-	backward_button->add_child(backward_popup);
-	backward_popup->connect("about_to_popup", callable_mp(this, &InspectorDock::_prepare_history));
-	backward_popup->connect(SceneStringName(id_pressed), callable_mp(this, &InspectorDock::_select_history));
-
-	forward_button = memnew(Button);
-	forward_button->set_theme_type_variation(SceneStringName(FlatButton));
-	forward_button->set_tooltip_text(TTRC("Go to next edited object in history."));
-	forward_button->set_disabled(true);
-	button_hb->add_child(forward_button);
-	forward_button->connect(SceneStringName(pressed), callable_mp(this, &InspectorDock::_edit_forward));
+	history_popup = memnew(PopupMenu);
+	history_popup->set_auto_translate_mode(AUTO_TRANSLATE_MODE_DISABLED);
+	history_button->add_child(history_popup);
+	history_popup->connect("about_to_popup", callable_mp(this, &InspectorDock::_prepare_history));
+	history_popup->connect(SceneStringName(id_pressed), callable_mp(this, &InspectorDock::_select_history));
 
 	object_selector = memnew(EditorObjectSelector(EditorNode::get_singleton()->get_editor_selection_history()));
 	object_selector->set_h_size_flags(Control::SIZE_EXPAND_FILL);
