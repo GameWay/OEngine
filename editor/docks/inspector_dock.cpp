@@ -835,6 +835,11 @@ InspectorDock::InspectorDock(EditorData &p_editor_data) {
 	new_resource_dialog->set_base_type("Resource");
 	new_resource_dialog->connect("create", callable_mp(this, &InspectorDock::_resource_created));
 
+	// The edited object's script is pinned above the property filter, outside the scrolling
+	// property list, so it always stays in reach.
+	script_container = memnew(VBoxContainer);
+	main_vb->add_child(script_container);
+
 	HBoxContainer *property_tools_hb = memnew(HBoxContainer);
 	main_vb->add_child(property_tools_hb);
 
@@ -894,6 +899,7 @@ InspectorDock::InspectorDock(EditorData &p_editor_data) {
 	mc->set_v_size_flags(Control::SIZE_EXPAND_FILL);
 
 	inspector = EditorInspector::create_default_inspector(search);
+	inspector->set_script_container(script_container);
 	mc->add_child(inspector);
 	inspector->connect("resource_selected", callable_mp(this, &InspectorDock::_resource_selected));
 
@@ -903,5 +909,9 @@ InspectorDock::InspectorDock(EditorData &p_editor_data) {
 }
 
 InspectorDock::~InspectorDock() {
+	if (inspector) {
+		// The script container is freed before the inspector; don't leave a dangling pointer.
+		inspector->set_script_container(nullptr);
+	}
 	singleton = nullptr;
 }

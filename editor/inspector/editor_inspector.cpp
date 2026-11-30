@@ -5140,7 +5140,13 @@ void EditorInspector::update_tree() {
 			category_vbox = memnew(VBoxContainer);
 			category_vbox->set_theme_type_variation(SNAME("EditorPropertyContainer"));
 			category_vbox->hide();
-			main_vbox->add_child(category_vbox);
+			// The script row is pinned by the dock above the property filter, outside the
+			// scrolling property list, so it remains reachable while the list is scrolled.
+			if (script_container != nullptr && p.name == "script") {
+				script_container->add_child(category_vbox);
+			} else {
+				main_vbox->add_child(category_vbox);
+			}
 		}
 
 		// Find the correct section/vbox to add the property editor to.
@@ -5796,6 +5802,11 @@ void EditorInspector::update_tree() {
 	}
 	use_folding = old_use_folding_state;
 
+	if (script_container) {
+		// Nothing to pin when the edited object does not expose a script property.
+		script_container->set_visible(script_container->get_child_count() > 0);
+	}
+
 	// The minimum size of the properties could have changed.
 	update_minimum_size();
 }
@@ -5844,6 +5855,13 @@ void EditorInspector::_clear(bool p_hide_plugins) {
 
 	while (main_vbox->get_child_count()) {
 		memdelete(main_vbox->get_child(0));
+	}
+
+	if (script_container) {
+		while (script_container->get_child_count()) {
+			memdelete(script_container->get_child(0));
+		}
+		script_container->hide();
 	}
 
 	property_selected = StringName();
@@ -5989,6 +6007,10 @@ void EditorInspector::set_hide_script(bool p_hide) {
 
 bool EditorInspector::is_hiding_script() const {
 	return hide_script;
+}
+
+void EditorInspector::set_script_container(VBoxContainer *p_container) {
+	script_container = p_container;
 }
 
 void EditorInspector::set_hide_metadata(bool p_hide) {

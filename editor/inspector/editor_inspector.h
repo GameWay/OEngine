@@ -868,6 +868,11 @@ private:
 	VBoxContainer *begin_vbox = nullptr;
 	VBoxContainer *main_vbox = nullptr;
 
+	// Optional container outside the scroll area (provided by InspectorDock). The edited
+	// object's script row is placed there instead of the property list, so it stays
+	// visible above the property filter no matter how far the list is scrolled.
+	VBoxContainer *script_container = nullptr;
+
 	// Map used to cache the instantiated editors.
 	HashMap<StringName, List<EditorProperty *>> editor_property_map;
 	List<EditorInspectorSection *> sections;
@@ -1035,6 +1040,8 @@ public:
 	void set_use_doc_hints(bool p_enable);
 	void set_hide_script(bool p_hide);
 	bool is_hiding_script() const;
+
+	void set_script_container(VBoxContainer *p_container);
 	void set_hide_metadata(bool p_hide);
 	bool is_hiding_metadata() const;
 	void set_hidden_categories(BitField<HiddenCategories> p_flags);

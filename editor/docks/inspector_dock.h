@@ -87,6 +87,7 @@ class InspectorDock : public EditorDock {
 	Button *resource_save_button = nullptr;
 	MenuButton *resource_extra_button = nullptr;
 	LineEdit *search = nullptr;
+	VBoxContainer *script_container = nullptr;
 
 	MenuButton *object_menu = nullptr;
 	EditorObjectSelector *object_selector = nullptr;
