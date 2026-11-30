@@ -1959,12 +1959,6 @@
 		<member name="version_control/vc_git/sync/auto_save_seconds" type="int" setter="" getter="">
 			The autosave interval while [member version_control/vc_git/sync/auto_save_scripts] is on.
 		</member>
-		<member name="version_control/vc_git/sync/reminder_hours" type="int" setter="" getter="">
-			How long work stays uncommitted or unpushed before [member version_control/vc_git/sync/reminders] remind of it.
-		</member>
-		<member name="version_control/vc_git/sync/reminders" type="bool" setter="" getter="">
-			A toast when changed files stay uncommitted, or commits stay only on this computer, for [member version_control/vc_git/sync/reminder_hours]; again after as long if they still do.
-		</member>
 		<member name="version_control/vc_git/sync/save_before_git" type="bool" setter="" getter="">
 			Saves open files before git operations without asking. Otherwise the editor asks when a pull, checkout or other operation would leave unsaved edits behind.
 		</member>

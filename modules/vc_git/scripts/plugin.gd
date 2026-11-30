@@ -36,7 +36,6 @@ const EditorOpen := preload("util/editor_open.gd")
 const BranchToolbarScript := preload("dock/widgets/branch_toolbar.gd")
 const RepoOpener := preload("util/repo_opener.gd")
 const QuickCommitScript := preload("dock/widgets/quick_commit.gd")
-const RemindersScript := preload("util/reminders.gd")
 const SetupCheckScript := preload("dock/widgets/setup_check.gd")
 const RemoteActions := preload("dock/widgets/remote_actions.gd")
 const LocalHistoryRecorderScript := preload("util/local_history_recorder.gd")
@@ -59,8 +58,6 @@ var filesystem_colors: Node
 var filesystem_menu: EditorContextMenuPlugin
 ## Polls the repo for every panel; created before them, since they subscribe as they get their repo.
 var watcher: Node
-## Toasts about work left uncommitted or unpushed for hours.
-var reminders: Node
 ## Local History snapshots on save, on a timer and before git operations.
 var local_history: Node
 ## Project > Tools > Git: Settings… (Editor Settings > Version Control > Vc Git), Check Setup…, the project's Local History and the repository's faster status.
@@ -114,12 +111,11 @@ func _enter_tree() -> void:
 		return
 	_activation_started = true
 	Settings.migrate_legacy() # what the git add-on vc_git was made from kept
+	Settings.forget_removed_settings() # the reminder toasts are gone; their settings and clocks go too
 	GitCli.prepare_environment()
 	EditorOpen.remember_scene_state() # open scenes as loaded, for a git operation that changes them
 	watcher = RepoWatcherScript.new()
 	add_child(watcher)
-	reminders = RemindersScript.new()
-	add_child(reminders)
 	local_history = LocalHistoryRecorderScript.new()
 	add_child(local_history)
 
@@ -226,7 +222,7 @@ func _exit_tree() -> void:
 	GitCli.shutdown()
 	# A failed first import can abort _enter_tree() before any UI is registered.
 	if commands == null:
-		for service in [watcher, reminders, local_history]:
+		for service in [watcher, local_history]:
 			if is_instance_valid(service): service.free()
 		GitCli.restore_environment()
 		return
@@ -270,7 +266,6 @@ func _exit_tree() -> void:
 	if is_instance_valid(blame_gutter):
 		if blame_gutter.has_method("disable"): blame_gutter.disable()
 		blame_gutter.free()
-	if is_instance_valid(reminders): reminders.free()
 	if is_instance_valid(local_history): local_history.free()
 	if is_instance_valid(watcher): watcher.free()
 

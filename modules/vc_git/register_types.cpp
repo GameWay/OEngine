@@ -98,8 +98,6 @@ static void _vc_git_register_settings() {
 
 	_vc_git_def("sync/auto_fetch", false);
 	_vc_git_def("sync/auto_fetch_minutes", 10, PROPERTY_HINT_RANGE, "1,240,1,suffix:min");
-	_vc_git_def("sync/reminders", true);
-	_vc_git_def("sync/reminder_hours", 2, PROPERTY_HINT_RANGE, "1,48,1,suffix:h");
 	_vc_git_def("sync/auto_save_scripts", false);
 	_vc_git_def("sync/auto_save_seconds", 3, PROPERTY_HINT_RANGE, "1,600,1,suffix:s");
 	_vc_git_def("sync/auto_reload_external_changes", true);

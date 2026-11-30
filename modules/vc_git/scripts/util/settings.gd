@@ -1,7 +1,7 @@
 ## vc_git's settings. The preferences are Editor Settings under version_control/vc_git/ (registered,
 ## with their defaults and ranges, by modules/vc_git/register_types.cpp); the team's conventions are
 ## project settings (project.godot, committed with the project); everything else is UI state (open
-## view, dividers, column widths, reminder clocks), kept in files: for all projects in the editor's
+## view, dividers, column widths), kept in files: for all projects in the editor's
 ## config folder, or for this project in user://. No class_name: internal helper, addressed via preload.
 extends RefCounted
 
@@ -35,8 +35,6 @@ const EDITOR_KEYS := {
 	"inspector_changes": "editor/inspector_changes",
 	"auto_fetch": "sync/auto_fetch",
 	"auto_fetch_minutes": "sync/auto_fetch_minutes",
-	"reminders": "sync/reminders",
-	"reminder_hours": "sync/reminder_hours",
 	"auto_save_scripts": "sync/auto_save_scripts",
 	"auto_save_seconds": "sync/auto_save_seconds",
 	"auto_reload_external_changes": "sync/auto_reload_external_changes",
@@ -231,3 +229,24 @@ static func migrate_legacy() -> void:
 		ProjectSettings.set_setting(TEAM_KEYS["auto_add_ignore_masks"], ProjectSettings.get_setting(LEGACY_MASKS))
 		ProjectSettings.set_setting(LEGACY_MASKS, null)
 		ProjectSettings.save()
+
+
+## Settings of what vc_git no longer does: the toasts about work left uncommitted or unpushed, and the
+## clocks they kept. Settings files written by an earlier version keep the keys otherwise, since
+## EditorSettings saves everything it loaded.
+static func forget_removed_settings() -> void:
+	var editor_settings := _editor_settings()
+	if editor_settings == null:
+		return
+	for path: String in ["version_control/vc_git/sync/reminders", "version_control/vc_git/sync/reminder_hours"]:
+		if editor_settings.has_setting(path):
+			editor_settings.set_setting(path, null) # erases it
+	for path: String in [_local_path(), _global_path()]:
+		var cfg := _load(path)
+		var erased := false
+		for key: String in ["reminder_uncommitted", "reminder_unpushed"]:
+			if cfg.has_section_key(SECTION, key):
+				cfg.erase_section_key(SECTION, key)
+				erased = true
+		if erased:
+			_save(cfg, path)
