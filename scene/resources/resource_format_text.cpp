@@ -677,10 +677,13 @@ Error ResourceLoaderText::load() {
 					}
 				}
 			} else if (!next_tag.name.is_empty()) {
-				// Current resource is already cached, we need to consume the tags until we find another sub_resource or resource.
-				if (!do_assign) {
-					while (true) {
-						error = VariantParser::parse_tag(&stream, lines, error_text, next_tag, &rp);
+				// Only cached embedded scenes have node sections to skip. The next tag
+				// is already parsed; ordinary resources must leave it for the outer loop.
+				if (!do_assign && type == "PackedScene" && !has_bundled && next_tag.name == "node") {
+					while (next_tag.name != "resource" && next_tag.name != "sub_resource") {
+						String skipped_assign;
+						Variant skipped_value;
+						error = VariantParser::parse_tag_assign_eof(&stream, lines, error_text, next_tag, skipped_assign, skipped_value, &rp);
 						if (error) {
 							if (error == ERR_FILE_EOF) {
 								error_text = "Expected [resource] or [sub_resource] field not found";
@@ -688,10 +691,6 @@ Error ResourceLoaderText::load() {
 								error_text = "File is corrupt after trying to parse cached resource";
 							}
 							ERR_FAIL_V_MSG(error, _get_error_string());
-						}
-
-						if (next_tag.name == "resource" || next_tag.name == "sub_resource") {
-							break;
 						}
 					}
 				} else if (type == "PackedScene" && !has_bundled && next_tag.name == "node") {

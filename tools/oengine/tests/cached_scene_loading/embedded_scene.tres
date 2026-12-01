@@ -1,0 +1,12 @@
+[gd_resource type="Resource" format=4]
+
+[sub_resource type="PackedScene" id="Scene_test"]
+
+[node name="Root" type="Node"]
+metadata/value = 42
+
+[node name="Child" type="Node" parent="."]
+metadata/value = 17
+
+[resource]
+metadata/scene = SubResource("Scene_test")

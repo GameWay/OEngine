@@ -1,0 +1,7 @@
+[gd_scene format=3]
+
+[sub_resource type="StandardMaterial3D" id="Material_test"]
+roughness = 0.5
+
+[node name="Root" type="MeshInstance3D"]
+material_override = SubResource("Material_test")
