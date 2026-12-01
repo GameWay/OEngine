@@ -216,7 +216,7 @@ void ExtendGDScriptParser::parse_class_symbol(const GDScriptParser::ClassNode *p
 					symbol.detail += ": " + m.get_datatype().to_string();
 				}
 				if (m.variable->initializer != nullptr && m.variable->initializer->is_constant) {
-					symbol.detail += " = " + m.variable->initializer->reduced_value.to_json_string();
+					symbol.detail += " = " + m.variable->initializer->reduced_value.get_construct_string();
 				}
 
 				symbol.documentation = m.variable->doc_data.description;
@@ -276,10 +276,10 @@ void ExtendGDScriptParser::parse_class_symbol(const GDScriptParser::ClassNode *p
 							}
 						}
 					} else {
-						value_text = default_value.to_json_string();
+						value_text = default_value.get_construct_string();
 					}
 				} else {
-					value_text = default_value.to_json_string();
+					value_text = default_value.get_construct_string();
 				}
 				if (!value_text.is_empty()) {
 					symbol.detail += " = " + value_text;
@@ -432,7 +432,7 @@ void ExtendGDScriptParser::parse_function_symbol(const GDScriptParser::FunctionN
 			parameters += ": " + parameter->type_constraint.to_string();
 		}
 		if (parameter->initializer != nullptr) {
-			parameters += " = " + parameter->initializer->reduced_value.to_json_string();
+			parameters += " = " + parameter->initializer->reduced_value.get_construct_string();
 		}
 	}
 	if (p_func->is_vararg()) {
