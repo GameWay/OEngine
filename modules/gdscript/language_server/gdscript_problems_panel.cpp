@@ -300,7 +300,7 @@ void GDScriptProblemsPanel::_item_activated() {
 	Dictionary location = item->get_metadata(0);
 	Ref<Script> script = ResourceLoader::load(location["path"]);
 	if (script.is_valid()) {
-		ScriptEditor::get_singleton()->focus_editor();
+		ScriptEditor::get_singleton()->focus_script_editor(script);
 		EditorInterface::get_singleton()->edit_script(script, int(location["line"]) + 1, int(location["column"]) + 1);
 	}
 }
