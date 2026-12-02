@@ -1,0 +1,14 @@
+<?xml version="1.0" encoding="UTF-8" ?>
+<class name="EntityContainer" inherits="RefCounted" api_type="core" xmlns:xsi="http://www.w3.org/2001/XMLSchema-instance" xsi:noNamespaceSchemaLocation="../class.xsd">
+	<brief_description>Base class for project-defined entity catalogs.</brief_description>
+	<description>
+		Extend this class to declare a catalog of nested entity classes for Game Database and entity search. The engine does not prescribe entity base classes or category names. Set [member category] to a project-defined [StringName], for example [code]category = &amp;"world_objects"[/code] in [code]_init()[/code]. The editor reads declarations without executing constructors.
+	</description>
+	<tutorials>
+	</tutorials>
+	<members>
+		<member name="category" type="StringName" setter="set_category" getter="get_category" default="&amp;&quot;&quot;">
+			Project-defined category used by Game Database for the nested entity declarations in this container.
+		</member>
+	</members>
+</class>

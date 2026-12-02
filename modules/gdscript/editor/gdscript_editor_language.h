@@ -45,6 +45,7 @@ public:
 
 	virtual int32_t find_function(const String &p_function, const String &p_code) const override;
 	virtual void get_search_symbols(const String &p_code, const String &p_path, Vector<SearchSymbol> &r_symbols) const override;
+	virtual void get_entity_definitions(const String &p_code, const String &p_path, Vector<EntityDefinition> &r_entities, Vector<EntityDiagnostic> &r_diagnostics) const override;
 
 	virtual void format_code(String &r_code, uint32_t p_from_line, uint32_t p_to_line) const override;
 

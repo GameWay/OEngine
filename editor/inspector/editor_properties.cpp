@@ -29,6 +29,7 @@
 /**************************************************************************/
 
 #include "editor_properties.h"
+#include "editor_property_entity_id.h"
 
 #include "core/config/project_settings.h"
 #include "core/input/input_map.h"
@@ -4426,6 +4427,9 @@ EditorProperty *EditorInspectorDefaultPlugin::get_editor_for_property(Object *p_
 			return editor;
 		} break;
 		case Variant::STRING_NAME: {
+			if (p_hint == PROPERTY_HINT_ENTITY_ID) {
+				return memnew(EditorPropertyEntityID(p_hint_text));
+			}
 			if (p_hint == PROPERTY_HINT_ENUM || p_hint == PROPERTY_HINT_ENUM_SUGGESTION) {
 				EditorPropertyTextEnum *editor = memnew(EditorPropertyTextEnum);
 				Vector<String> options = p_hint_text.split(",", false);

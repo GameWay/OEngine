@@ -36,14 +36,15 @@ class PopupMenu;
 class Script;
 class Tree;
 
-// A view of existing editor/LSP publications. Never parses or validates scripts.
+// Consumes editor/LSP publications; source changes invalidate their snapshots.
 class GDScriptProblemsPanel : public EditorDock {
 	GDCLASS(GDScriptProblemsPanel, EditorDock);
 
 	struct Snapshot {
 		Array diagnostics;
 		uint64_t revision = 0;
-		uint64_t modified_time = 0;
+		uint64_t source_hash = 0;
+		uint64_t disk_hash = 0;
 	};
 	HashMap<int, HashMap<String, Snapshot>> snapshots;
 	uint64_t revision = 0;
@@ -58,12 +59,14 @@ class GDScriptProblemsPanel : public EditorDock {
 	int drag_widths[3] = {};
 	String context_row;
 	bool refresh_pending = false;
+	double stale_check_time = 0.0;
 
-	void _diagnostics_updated(const String &p_path, const Array &p_diagnostics, int p_client_id);
+	void _diagnostics_updated(const String &p_path, const Array &p_diagnostics, int p_client_id, const String &p_source);
 	void _diagnostics_cleared(const String &p_path, int p_client_id);
 	void _client_closed(int p_client_id);
 	void _script_closed(const Ref<Script> &p_script);
 	void _filesystem_changed();
+	void _script_classes_updated();
 	void _queue_refresh();
 	void _refresh();
 	void _item_activated();

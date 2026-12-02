@@ -30,6 +30,8 @@
 
 #include "editor_global_search.h"
 
+#include "editor_entity_index.h"
+
 #include "core/input/input.h"
 #include "core/io/file_access.h"
 #include "core/io/resource_loader.h"
@@ -150,6 +152,7 @@ void EditorGlobalSearch::input(const Ref<InputEvent> &p_event) {
 void EditorGlobalSearch::_notification(int p_what) {
 	switch (p_what) {
 		case NOTIFICATION_READY: {
+			_connect_entity_index();
 			EditorFileSystem::get_singleton()->connect("filesystem_changed", callable_mp(this, &EditorGlobalSearch::_invalidate));
 			EditorFileSystem::get_singleton()->connect("script_classes_updated", callable_mp(this, &EditorGlobalSearch::_invalidate));
 			get_window()->connect("focus_exited", callable_mp(this, &EditorGlobalSearch::_reset_shortcut));
@@ -259,6 +262,7 @@ void EditorGlobalSearch::_rebuild_index() {
 	for (const String &path : removed) {
 		symbol_cache.erase(path);
 	}
+	_update_entity_entries();
 	set_process(true);
 }
 
@@ -312,6 +316,48 @@ void EditorGlobalSearch::_index_script(const String &p_path) {
 	}
 }
 
+void EditorGlobalSearch::_connect_entity_index() {
+	// The Game Database plugin owns this service. It can be created after the
+	// search control, so also try at popup time instead of caching its lifetime.
+	EditorEntityIndex *index = EditorEntityIndex::get_singleton();
+	if (index && !index->is_connected("changed", callable_mp(this, &EditorGlobalSearch::_update_entity_entries))) {
+		index->connect("changed", callable_mp(this, &EditorGlobalSearch::_update_entity_entries));
+	}
+}
+
+void EditorGlobalSearch::_update_entity_entries() {
+	// A shared-index update must not discard file/symbol rows or restart their
+	// indexing. _refresh preserves the selected entity by path and class name.
+	Vector<Entry> retained;
+	for (const Entry &entry : entries) {
+		if (entry.category != ENTITIES) {
+			retained.push_back(entry);
+		}
+	}
+	entries = retained;
+	EditorEntityIndex *index = EditorEntityIndex::get_singleton();
+	if (index) {
+		for (const EditorLanguage::EntityDefinition &definition : index->get_entries()) {
+			Entry entry;
+			entry.path = definition.path;
+			entry.line = definition.line;
+			entry.category = ENTITIES;
+			entry.order = 5;
+			entry.icon = "ClassList";
+			entry.entity_key = definition.path + "::" + definition.class_name;
+			const String id = definition.fields.get("id", String());
+			const String display_name = definition.fields.get("display_name", String());
+			entry.name = id.is_empty() ? definition.class_name : id;
+			entry.detail = (display_name.is_empty() ? String() : display_name + " - ") + String(definition.fields.get("category", String())) + " - " + definition.class_name + " - " + definition.path.trim_prefix("res://") + ":" + itos(definition.line + 1);
+			entry.search_text = id + " " + display_name + " " + definition.class_name + " " + String(definition.fields.get("category", String())) + " " + definition.path;
+			entries.push_back(entry);
+		}
+	}
+	if (dialog->is_visible()) {
+		_refresh();
+	}
+}
+
 void EditorGlobalSearch::_refresh() {
 	const String text = query->get_text();
 	const int category = tabs->get_current_tab();
@@ -328,11 +374,12 @@ void EditorGlobalSearch::_refresh() {
 		if ((!include_addons && entry.path.begins_with("res://addons/")) || (category != ALL && entry.category != category)) {
 			continue;
 		}
-		// Empty All starts with files, as in Script-IDE; Symbols can list every declaration.
-		if (category == ALL && text.is_empty() && entry.category == SYMBOLS) {
+		// Empty All starts with files; dedicated tabs can list every declaration.
+		if (category == ALL && text.is_empty() && (entry.category == SYMBOLS || entry.category == ENTITIES)) {
 			continue;
 		}
-		const String target = entry.category == SYMBOLS ? entry.name + " " + entry.detail : entry.path;
+		const String target = entry.category == ENTITIES ? entry.search_text : entry.category == SYMBOLS ? entry.name + " " + entry.detail
+																										 : entry.path;
 		if (text.is_empty() || text.is_subsequence_ofn(target)) {
 			matches.push_back(entry);
 		}
@@ -359,7 +406,8 @@ void EditorGlobalSearch::_refresh() {
 		StringName icon = has_theme_icon(entry.icon, EditorStringName(EditorIcons)) ? entry.icon : StringName("Object");
 		results->add_item(entry.name + (entry.detail.is_empty() ? String() : "  -  " + entry.detail), get_theme_icon(icon, EditorStringName(EditorIcons)));
 		results->set_item_tooltip(i, entry.path + (entry.line >= 0 ? ":" + itos(entry.line + 1) : String()));
-		if (had_selection && selected.path == entry.path && selected.line == entry.line && selected.name == entry.name) {
+		const bool same_entry = selected.category == entry.category && (entry.category == ENTITIES ? selected.entity_key == entry.entity_key : selected.path == entry.path && selected.line == entry.line && selected.name == entry.name);
+		if (had_selection && same_entry) {
 			select = i;
 		}
 	}
@@ -374,6 +422,10 @@ void EditorGlobalSearch::_refresh() {
 	}
 	if (next_script < script_paths.size()) {
 		message += " - " + vformat(TTR("Indexing symbols: %d/%d"), next_script, script_paths.size());
+	}
+	EditorEntityIndex *index = EditorEntityIndex::get_singleton();
+	if (index && index->is_indexing()) {
+		message += " - " + TTR("Indexing entities...");
 	}
 	status->set_text(message);
 }
@@ -397,7 +449,8 @@ void EditorGlobalSearch::_query_input(const Ref<InputEvent> &p_event) {
 		return;
 	}
 	if (key->get_keycode() == Key::TAB && key->is_ctrl_pressed()) {
-		tabs->set_current_tab((tabs->get_current_tab() + (key->is_shift_pressed() ? 5 : 1)) % 6);
+		const int count = tabs->get_tab_count();
+		tabs->set_current_tab((tabs->get_current_tab() + (key->is_shift_pressed() ? count - 1 : 1)) % count);
 		query->accept_event();
 		return;
 	}
@@ -452,6 +505,12 @@ void EditorGlobalSearch::popup_search() {
 		return;
 	}
 	double_shift.reset();
+	_connect_entity_index();
+	if (EditorEntityIndex::get_singleton()) {
+		// One metadata service is shared with Game Database, including unsaved
+		// buffers. Never parse entity definitions or load their scripts here.
+		EditorEntityIndex::get_singleton()->refresh();
+	}
 	// Re-read open buffers and reconcile filesystem metadata on every invocation.
 	_rebuild_index();
 	dialog->popup_centered_clamped(Size2(850, 570) * EDSCALE, 0.85);
@@ -465,8 +524,8 @@ void EditorGlobalSearch::_update_theme() {
 		return;
 	}
 	query->set_right_icon(get_theme_icon("Search", EditorStringName(EditorIcons)));
-	const StringName icons[] = { "Search", "PackedScene", "Script", "Object", "File", "MemberMethod" };
-	for (int i = 0; i < 6; i++) {
+	const StringName icons[] = { "Search", "PackedScene", "Script", "Object", "File", "MemberMethod", "ClassList" };
+	for (int i = 0; i < tabs->get_tab_count(); i++) {
 		tabs->set_tab_icon(i, get_theme_icon(icons[i], EditorStringName(EditorIcons)));
 	}
 	results->set_fixed_icon_size(Size2(16, 16) * EDSCALE);
@@ -497,6 +556,7 @@ EditorGlobalSearch::EditorGlobalSearch() {
 	tabs->add_tab(TTR("Resources"));
 	tabs->add_tab(TTR("Other"));
 	tabs->add_tab(TTR("Symbols"));
+	tabs->add_tab(TTR("Entities"));
 	header->add_child(tabs);
 	scope = memnew(OptionButton);
 	scope->set_name("Scope");
@@ -505,7 +565,7 @@ EditorGlobalSearch::EditorGlobalSearch() {
 	header->add_child(scope);
 	query = memnew(LineEdit);
 	query->set_name("Query");
-	query->set_placeholder(TTR("Search files and symbols..."));
+	query->set_placeholder(TTR("Search files, symbols and entities..."));
 	query->set_clear_button_enabled(true);
 	vbox->add_child(query);
 	results = memnew(ItemList);

@@ -47,7 +47,7 @@
 #include "editor/settings/editor_settings.h"
 
 void GDScriptWorkspace::_bind_methods() {
-	ADD_SIGNAL(MethodInfo("diagnostics_updated", PropertyInfo(Variant::STRING, "path"), PropertyInfo(Variant::ARRAY, "diagnostics"), PropertyInfo(Variant::INT, "client_id")));
+	ADD_SIGNAL(MethodInfo("diagnostics_updated", PropertyInfo(Variant::STRING, "path"), PropertyInfo(Variant::ARRAY, "diagnostics"), PropertyInfo(Variant::INT, "client_id"), PropertyInfo(Variant::STRING, "source")));
 	ADD_SIGNAL(MethodInfo("diagnostics_cleared", PropertyInfo(Variant::STRING, "path"), PropertyInfo(Variant::INT, "client_id")));
 	ADD_SIGNAL(MethodInfo("diagnostics_client_closed", PropertyInfo(Variant::INT, "client_id")));
 	ClassDB::bind_method(D_METHOD("apply_new_signal", "obj", "function", "args"), &GDScriptWorkspace::apply_new_signal);
@@ -605,19 +605,19 @@ void GDScriptWorkspace::publish_diagnostics(const String &p_path) {
 			errors[i] = list[i].to_json();
 		}
 	}
-	emit_signal("diagnostics_updated", p_path, errors, GDScriptLanguageProtocol::get_singleton()->get_current_client_id());
+	emit_signal("diagnostics_updated", p_path, errors, GDScriptLanguageProtocol::get_singleton()->get_current_client_id(), parser ? String("\n").join(parser->get_lines()) : String());
 	params["diagnostics"] = errors;
 	params["uri"] = get_file_uri(p_path);
 	GDScriptLanguageProtocol::get_singleton()->notify_client("textDocument/publishDiagnostics", params);
 }
 
-void GDScriptWorkspace::publish_editor_diagnostics(const String &p_path, const GDScriptParser &p_parser) {
+void GDScriptWorkspace::publish_editor_diagnostics(const String &p_path, const GDScriptParser &p_parser, const String &p_source) {
 	Array diagnostics;
 	for (const LSP::Diagnostic &diagnostic : ExtendGDScriptParser::diagnostics_from_parser(p_parser)) {
 		diagnostics.push_back(diagnostic.to_json());
 	}
 	// -1 identifies the built-in editor, independently of external LSP clients.
-	emit_signal("diagnostics_updated", p_path, diagnostics, -1);
+	emit_signal("diagnostics_updated", p_path, diagnostics, -1, p_source);
 }
 
 void GDScriptWorkspace::clear_diagnostics(const String &p_path, int p_client_id) {

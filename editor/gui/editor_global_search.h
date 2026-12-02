@@ -67,11 +67,14 @@ public:
 		SCRIPTS,
 		RESOURCES,
 		OTHER,
-		SYMBOLS };
+		SYMBOLS,
+		ENTITIES };
 	struct Entry {
 		String path;
 		String name;
 		String detail;
+		String entity_key;
+		String search_text;
 		StringName icon;
 		Category category = OTHER;
 		int order = 3;
@@ -114,6 +117,8 @@ private:
 	void _rebuild_index();
 	void _index_directory(EditorFileSystemDirectory *p_dir);
 	void _index_script(const String &p_path);
+	void _connect_entity_index();
+	void _update_entity_entries();
 	void _refresh();
 	void _filter_changed();
 	void _query_input(const Ref<InputEvent> &p_event);

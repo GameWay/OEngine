@@ -34,6 +34,7 @@
 #ifdef TOOLS_ENABLED
 
 #include "core/object/script_language.h"
+#include "core/variant/dictionary.h"
 
 /**
  * Interface for supporting semantic language features in the builtin script editor.
@@ -54,6 +55,22 @@ public:
 
 	// Declaration-only search; implementations must not execute or load the script.
 	virtual void get_search_symbols(const String &p_code, const String &p_path, Vector<SearchSymbol> &r_symbols) const {}
+
+	struct EntityDefinition {
+		String path;
+		String class_name;
+		int line = 0; // Zero-based, like ScriptEditor::edit().
+		Dictionary fields; // Literal metadata; missing values are unknown.
+		Vector<String> diagnostics;
+	};
+	struct EntityDiagnostic {
+		String path;
+		int line = 0;
+		String message;
+	};
+
+	// Metadata only: implementations must not load scripts or execute constructors.
+	virtual void get_entity_definitions(const String &p_code, const String &p_path, Vector<EntityDefinition> &r_entities, Vector<EntityDiagnostic> &r_diagnostics) const {}
 
 	// Keep enums in sync with:
 	// scene/gui/code_edit.h - CodeEdit::CodeCompletionKind

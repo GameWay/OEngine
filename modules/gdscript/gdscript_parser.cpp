@@ -151,6 +151,7 @@ GDScriptParser::GDScriptParser() {
 		register_annotation(MethodInfo("@onready"), AnnotationInfo::VARIABLE, &GDScriptParser::onready_annotation);
 		// Export annotations.
 		register_annotation(MethodInfo("@export"), AnnotationInfo::VARIABLE, &GDScriptParser::export_annotations<PROPERTY_HINT_NONE, Variant::NIL>);
+		register_annotation(MethodInfo("@export_entity_id", PropertyInfo(Variant::STRING, "category")), AnnotationInfo::VARIABLE, &GDScriptParser::export_annotations<PROPERTY_HINT_ENTITY_ID, Variant::STRING_NAME>, varray(""));
 		register_annotation(MethodInfo("@export_enum", PropertyInfo(Variant::STRING, "names")), AnnotationInfo::VARIABLE, &GDScriptParser::export_annotations<PROPERTY_HINT_ENUM, Variant::NIL>, varray(), true);
 		register_annotation(MethodInfo("@export_file", PropertyInfo(Variant::STRING, "filter")), AnnotationInfo::VARIABLE, &GDScriptParser::export_annotations<PROPERTY_HINT_FILE, Variant::STRING>, varray(""), true);
 		register_annotation(MethodInfo("@export_file_path", PropertyInfo(Variant::STRING, "filter")), AnnotationInfo::VARIABLE, &GDScriptParser::export_annotations<PROPERTY_HINT_FILE_PATH, Variant::STRING>, varray(""), true);
@@ -4699,7 +4700,7 @@ bool GDScriptParser::_export_annotations(AnnotationNode *p_annotation, Node *p_t
 	for (uint32_t i = 0; i < p_annotation->resolved_arguments.size(); i++) {
 		String arg_string = String(p_annotation->resolved_arguments[i]);
 
-		if (p_annotation->name != SNAME("@export_placeholder")) {
+		if (p_annotation->name != SNAME("@export_placeholder") && p_annotation->name != SNAME("@export_entity_id")) {
 			if (arg_string.is_empty()) {
 				push_error(vformat(R"(Argument %d of annotation "%s" is empty.)", i + 1, p_annotation->name), p_annotation->arguments[i]);
 				return false;

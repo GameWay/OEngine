@@ -403,6 +403,17 @@
 				[/codeblock]
 			</description>
 		</annotation>
+		<annotation name="@export_entity_id">
+			<return type="void" />
+			<param index="0" name="category" type="String" default="&quot;&quot;" />
+			<description>
+				Export a [StringName] property as an entity ID with a searchable Game Database picker. The optional [param category] limits choices to a project-defined [member EntityContainer.category]. Without a category, all indexed categories are available. Only the ID is stored in the scene or resource. Missing, ambiguous or mismatched IDs produce an inspector warning; an empty ID is allowed. Constructors are not executed to populate the picker.
+				[codeblock]
+				@export_entity_id("world_objects") var definition_id: StringName
+				@export_entity_id var any_entity_id: StringName
+				[/codeblock]
+			</description>
+		</annotation>
 		<annotation name="@export_enum" qualifiers="vararg">
 			<return type="void" />
 			<param index="0" name="names" type="String" />

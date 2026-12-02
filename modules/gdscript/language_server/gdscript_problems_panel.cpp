@@ -39,9 +39,11 @@
 #include "editor/editor_interface.h"
 #include "editor/editor_string_names.h"
 #include "editor/file_system/editor_file_system.h"
+#include "editor/gui/editor_entity_index.h"
 #include "editor/script/script_editor_plugin.h"
 #include "editor/themes/editor_scale.h"
 #include "scene/gui/popup_menu.h"
+#include "scene/gui/text_edit.h"
 #include "scene/gui/tree.h"
 #include "scene/resources/image_texture.h"
 #include "servers/display/display_server.h"
@@ -149,14 +151,24 @@ void GDScriptProblemsPanel::_menu_option(int p_option) {
 	}
 }
 
-void GDScriptProblemsPanel::_diagnostics_updated(const String &p_path, const Array &p_diagnostics, int p_client_id) {
+void GDScriptProblemsPanel::_diagnostics_updated(const String &p_path, const Array &p_diagnostics, int p_client_id, const String &p_source) {
 	if (!p_path.begins_with("res://")) {
 		return;
 	}
 	Snapshot snapshot;
-	snapshot.diagnostics = p_diagnostics;
+	snapshot.diagnostics = p_diagnostics.duplicate(true);
 	snapshot.revision = ++revision;
-	snapshot.modified_time = FileAccess::get_modified_time(p_path.get_slice("::", 0));
+	snapshot.source_hash = p_source.replace("\r\n", "\n").hash64();
+	snapshot.disk_hash = FileAccess::get_file_as_string(p_path.get_slice("::", 0)).replace("\r\n", "\n").hash64();
+	if (p_client_id == -1) {
+		// A fresh built-in result supersedes older external results too, including
+		// an empty publication. Closing the script must not resurrect old errors.
+		for (KeyValue<int, HashMap<String, Snapshot>> &source : snapshots) {
+			if (source.key != -1) {
+				source.value.erase(p_path);
+			}
+		}
+	}
 	snapshots[p_client_id][p_path] = snapshot;
 	_queue_refresh();
 }
@@ -178,18 +190,68 @@ void GDScriptProblemsPanel::_script_closed(const Ref<Script> &p_script) {
 }
 
 void GDScriptProblemsPanel::_filesystem_changed() {
-	// Discard results for removed, moved or changed files. Only the normal
-	// producer can supply a new result; filesystem events never trigger parsing.
+	if (snapshots.is_empty()) {
+		return;
+	}
+	HashMap<String, uint64_t> buffers;
+	if (ScriptEditor::get_singleton() && ScriptEditor::get_singleton()->get_script_container()) {
+		for (Control *control : ScriptEditor::get_singleton()->get_script_container()->get_all_editors()) {
+			ScriptEditorBase *editor = Object::cast_to<ScriptEditorBase>(control);
+			if (!editor) {
+				continue;
+			}
+			Ref<Script> script = editor->get_edited_resource();
+			TextEdit *text = Object::cast_to<TextEdit>(editor->get_base_editor());
+			if (script.is_valid() && text) {
+				buffers[script->get_path()] = text->get_text().replace("\r\n", "\n").hash64();
+			}
+		}
+	}
+	HashMap<String, uint64_t> disk_hashes;
+	bool changed = false;
 	for (KeyValue<int, HashMap<String, Snapshot>> &source : snapshots) {
 		Vector<String> stale;
 		for (const KeyValue<String, Snapshot> &entry : source.value) {
-			String file = entry.key.get_slice("::", 0);
-			if (!FileAccess::exists(file) || (source.key != -1 && FileAccess::get_modified_time(file) != entry.value.modified_time)) {
+			const String file = entry.key.get_slice("::", 0);
+			if (!FileAccess::exists(file)) {
+				stale.push_back(entry.key);
+				continue;
+			}
+			if (!disk_hashes.has(file)) {
+				disk_hashes[file] = FileAccess::get_file_as_string(file).replace("\r\n", "\n").hash64();
+			}
+			if (source.key == -1) {
+				const uint64_t *buffer = buffers.getptr(entry.key);
+				// Built-in results belong to the validated buffer, or the on-disk
+				// source if that script is no longer open. Never retain old results
+				// merely because their producer is the built-in editor.
+				if ((buffer && *buffer != entry.value.source_hash) || (!buffer && (entry.key == file ? disk_hashes[file] != entry.value.source_hash : disk_hashes[file] != entry.value.disk_hash))) {
+					stale.push_back(entry.key);
+				}
+			} else if (disk_hashes[file] != entry.value.disk_hash) {
 				stale.push_back(entry.key);
 			}
 		}
 		for (const String &path : stale) {
 			source.value.erase(path);
+			changed = true;
+		}
+	}
+	if (changed) {
+		_queue_refresh();
+	}
+}
+
+void GDScriptProblemsPanel::_script_classes_updated() {
+	// A changed global-class registry can resolve errors without changing the
+	// affected script's text (for example, adding its previously missing base).
+	// Wait for producers to validate against the new registry.
+	snapshots.clear();
+	if (ScriptEditor::get_singleton() && ScriptEditor::get_singleton()->get_script_container()) {
+		for (Control *control : ScriptEditor::get_singleton()->get_script_container()->get_all_editors()) {
+			if (ScriptEditorBase *editor = Object::cast_to<ScriptEditorBase>(control)) {
+				callable_mp(editor, &ScriptEditorBase::validate_script).call_deferred();
+			}
 		}
 	}
 	_queue_refresh();
@@ -207,6 +269,7 @@ void GDScriptProblemsPanel::_refresh() {
 	if (!is_inside_tree()) {
 		return;
 	}
+	_filesystem_changed();
 	// Output uses RichTextLabel's normal style. Reuse the complete style so
 	// background, content padding and corners follow the active editor theme.
 	tree->add_theme_style_override(SceneStringName(panel), get_theme_stylebox(SNAME("normal"), SNAME("RichTextLabel")));
@@ -227,6 +290,34 @@ void GDScriptProblemsPanel::_refresh() {
 	if (snapshots.has(-1)) {
 		for (const KeyValue<String, Snapshot> &entry : snapshots[-1]) {
 			current[entry.key] = entry.value;
+		}
+	}
+	// Entity indexing is an independent producer, so its current snapshot is
+	// appended without replacing script-editor or LSP diagnostics for a file.
+	if (EditorEntityIndex *index = EditorEntityIndex::get_singleton()) {
+		for (KeyValue<String, Snapshot> &entry : current) {
+			// Keep appended diagnostics out of the saved LSP snapshots.
+			entry.value.diagnostics = entry.value.diagnostics.duplicate();
+		}
+		auto append_entity_diagnostic = [&](const String &p_path, int p_line, const String &p_message) {
+			Dictionary start;
+			start["line"] = p_line;
+			start["character"] = 0;
+			Dictionary range;
+			range["start"] = start;
+			Dictionary diagnostic;
+			diagnostic["range"] = range;
+			diagnostic["severity"] = LSP::DiagnosticSeverity::Warning;
+			diagnostic["message"] = "[Game Database] " + p_message;
+			current[p_path].diagnostics.push_back(diagnostic);
+		};
+		for (const EditorLanguage::EntityDiagnostic &diagnostic : index->get_diagnostics()) {
+			append_entity_diagnostic(diagnostic.path, diagnostic.line, diagnostic.message);
+		}
+		for (const EditorLanguage::EntityDefinition &entry : index->get_entries()) {
+			for (const String &message : entry.diagnostics) {
+				append_entity_diagnostic(entry.path, entry.line, entry.class_name + ": " + message);
+			}
 		}
 	}
 	Vector<String> paths;
@@ -306,12 +397,24 @@ void GDScriptProblemsPanel::_item_activated() {
 }
 
 void GDScriptProblemsPanel::_notification(int p_what) {
-	if (p_what == NOTIFICATION_THEME_CHANGED) {
+	if (p_what == NOTIFICATION_READY) {
+		if (EditorEntityIndex *index = EditorEntityIndex::get_singleton()) {
+			index->connect("changed", callable_mp(this, &GDScriptProblemsPanel::_queue_refresh));
+		}
+		_queue_refresh();
+	} else if (p_what == NOTIFICATION_PROCESS) {
+		stale_check_time += get_process_delta_time();
+		if (stale_check_time >= 0.5) {
+			stale_check_time = 0.0;
+			_filesystem_changed();
+		}
+	} else if (p_what == NOTIFICATION_THEME_CHANGED) {
 		_queue_refresh();
 	}
 }
 
 GDScriptProblemsPanel::GDScriptProblemsPanel() {
+	set_process(true);
 	set_name("Problems");
 	set_title(TTRC("Problems"));
 	set_layout_key("Problems");
@@ -319,7 +422,7 @@ GDScriptProblemsPanel::GDScriptProblemsPanel() {
 	set_available_layouts(DOCK_LAYOUT_HORIZONTAL | DOCK_LAYOUT_FLOATING);
 	set_force_show_icon(true);
 	set_custom_minimum_size(Size2(0, 120 * EDSCALE));
-	set_tooltip_text(TTR("Current GDScript diagnostics published by the script editor and connected language server clients. Unopened scripts and dependent scripts are not automatically checked."));
+	set_tooltip_text(TTR("Current diagnostics from the script editor, connected language server clients and the Game Database entity index. Unopened scripts are checked only for entity metadata."));
 
 	tree = memnew(Tree);
 	tree->set_name("Diagnostics");
@@ -361,4 +464,5 @@ GDScriptProblemsPanel::GDScriptProblemsPanel() {
 	workspace->connect("diagnostics_client_closed", callable_mp(this, &GDScriptProblemsPanel::_client_closed), CONNECT_DEFERRED);
 	ScriptEditor::get_singleton()->connect("script_close", callable_mp(this, &GDScriptProblemsPanel::_script_closed), CONNECT_DEFERRED);
 	EditorFileSystem::get_singleton()->connect("filesystem_changed", callable_mp(this, &GDScriptProblemsPanel::_filesystem_changed));
+	EditorFileSystem::get_singleton()->connect("script_classes_updated", callable_mp(this, &GDScriptProblemsPanel::_script_classes_updated));
 }

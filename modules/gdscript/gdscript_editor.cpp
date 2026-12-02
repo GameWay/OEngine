@@ -188,7 +188,7 @@ bool GDScriptEditorLanguage::validate(const String &p_script, const String &p_pa
 
 #ifndef GDSCRIPT_NO_LSP
 	if (GDScriptLanguageProtocol::get_singleton()) {
-		GDScriptLanguageProtocol::get_singleton()->get_workspace()->publish_editor_diagnostics(p_path, parser);
+		GDScriptLanguageProtocol::get_singleton()->get_workspace()->publish_editor_diagnostics(p_path, parser, p_script);
 	}
 #endif
 

@@ -1,0 +1,9 @@
+; Standalone Game Entity System contract example.
+config_version=5
+
+[application]
+config/name="Game Entity System Example"
+run/main_scene="res://main.tscn"
+
+[rendering]
+renderer/rendering_method="gl_compatibility"
