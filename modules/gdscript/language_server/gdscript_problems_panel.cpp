@@ -361,23 +361,21 @@ void GDScriptProblemsPanel::_refresh() {
 }
 
 void GDScriptProblemsPanel::_update_indicator(bool p_errors, bool p_warnings) {
+	Ref<Texture2D> icon = get_editor_theme_icon(SNAME("Problems"));
 	if (!p_errors && !p_warnings) {
-		set_dock_icon(Ref<Texture2D>());
+		set_dock_icon(icon);
 		return;
 	}
-	// Draw literal circles, independent of emoji fonts and platform glyphs.
-	int cell = MAX(8, int(8 * EDSCALE));
-	Ref<Image> image = Image::create_empty(cell * (int(p_errors) + int(p_warnings)), cell, false, Image::FORMAT_RGBA8);
-	image->fill(Color(0, 0, 0, 0));
-	for (int i = 0; i < int(p_errors) + int(p_warnings); i++) {
-		Color color = get_theme_color(p_errors && i == 0 ? SNAME("error_color") : SNAME("warning_color"), EditorStringName(Editor));
-		for (int y = 0; y < cell; y++) {
-			for (int x = 0; x < cell; x++) {
-				float distance = Vector2(x + 0.5f - cell * 0.5f, y + 0.5f - cell * 0.5f).length();
-				Color pixel = color;
-				pixel.a *= CLAMP(cell * 0.375f + 0.5f - distance, 0.0f, 1.0f);
-				image->set_pixel(i * cell + x, y, pixel);
-			}
+
+	Ref<Image> image = icon->get_image();
+	ERR_FAIL_COND(image.is_null());
+	image = image->duplicate();
+	const Color color = get_theme_color(p_errors ? SNAME("error_color") : SNAME("warning_color"), EditorStringName(Editor));
+	for (int y = 0; y < image->get_height(); y++) {
+		for (int x = 0; x < image->get_width(); x++) {
+			Color pixel = color;
+			pixel.a *= image->get_pixel(x, y).a;
+			image->set_pixel(x, y, pixel);
 		}
 	}
 	set_dock_icon(ImageTexture::create_from_image(image));

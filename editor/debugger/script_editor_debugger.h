@@ -199,6 +199,7 @@ private:
 	EditorDebuggerNode::CameraOverride camera_override = EditorDebuggerNode::OVERRIDE_NONE;
 
 	void _stack_dump_frame_selected();
+	void _stack_dump_frame_activated();
 
 	void _file_selected(const String &p_file);
 

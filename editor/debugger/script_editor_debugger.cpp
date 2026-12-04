@@ -1429,6 +1429,17 @@ void ScriptEditorDebugger::_profiler_seeked() {
 	debug_break();
 }
 
+void ScriptEditorDebugger::_stack_dump_frame_activated() {
+	const String file = get_stack_script_file();
+	const int line = get_stack_script_line();
+	if (file.is_empty() || line < 1) {
+		return;
+	}
+	// Activation must also work for the already selected frame and parser
+	// errors, without depending on an active paused debugger session.
+	emit_signal(SNAME("error_selected"), file, line);
+}
+
 void ScriptEditorDebugger::_stack_dump_frame_selected() {
 	emit_signal(SNAME("stack_frame_selected"));
 
@@ -2273,6 +2284,7 @@ ScriptEditorDebugger::ScriptEditorDebugger() {
 		stack_dump->set_v_size_flags(SIZE_EXPAND_FILL);
 		stack_dump->set_theme_type_variation("TreeSecondary");
 		stack_dump->connect("cell_selected", callable_mp(this, &ScriptEditorDebugger::_stack_dump_frame_selected));
+		stack_dump->connect("item_activated", callable_mp(this, &ScriptEditorDebugger::_stack_dump_frame_activated));
 		stack_vb->add_child(stack_dump);
 
 		VBoxContainer *inspector_vbox = memnew(VBoxContainer);
