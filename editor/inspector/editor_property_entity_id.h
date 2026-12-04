@@ -33,11 +33,12 @@
 #include "editor/inspector/editor_inspector.h"
 
 class Button;
-class ConfirmationDialog;
+class PopupPanel;
 class EditorEntityIndex;
 class Label;
 class LineEdit;
 class Tree;
+class PopupMenu;
 
 class EditorPropertyEntityID : public EditorProperty {
 	GDCLASS(EditorPropertyEntityID, EditorProperty);
@@ -45,10 +46,10 @@ class EditorPropertyEntityID : public EditorProperty {
 	String category;
 	EditorEntityIndex *index = nullptr;
 	LineEdit *value = nullptr;
-	Button *pick = nullptr;
-	Button *source = nullptr;
+	Button *menu_button = nullptr;
+	PopupMenu *menu = nullptr;
 	Label *warning = nullptr;
-	ConfirmationDialog *dialog = nullptr;
+	PopupPanel *dropdown = nullptr;
 	LineEdit *query = nullptr;
 	Tree *results = nullptr;
 	Label *empty = nullptr;
@@ -56,9 +57,10 @@ class EditorPropertyEntityID : public EditorProperty {
 
 	Dictionary _resolve(const String &p_id) const;
 	void _text_changed(const String &p_text);
+	void _open_menu();
+	void _menu_selected(int p_id);
 	void _open_picker();
 	void _filter();
-	void _selection_changed();
 	void _choose();
 	void _open_source();
 	void _index_changed();

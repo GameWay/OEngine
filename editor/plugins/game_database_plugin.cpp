@@ -100,7 +100,6 @@ void GameDatabase::_update_theme() {
 
 void GameDatabase::_refresh() {
 	index->refresh();
-	status->set_text(TTR("Indexing entities..."));
 }
 
 void GameDatabase::_index_changed() {
@@ -128,10 +127,8 @@ void GameDatabase::_filter_changed() {
 	if (category.is_empty()) {
 		empty_state->show();
 		empty_state->set_text(TTR("Select a category to view entities."));
-		status->set_text(vformat(TTR("%d of %d entities"), 0, index->get_entries().size()));
 		return;
 	}
-	int visible_count = 0;
 	for (const EditorLanguage::EntityDefinition &entry : index->get_entries()) {
 		const String entry_category = entry.fields.get("category", String());
 		if (entry_category != category) {
@@ -145,8 +142,7 @@ void GameDatabase::_filter_changed() {
 		TreeItem *row = entities->create_item(root);
 		row->set_text(0, id);
 		row->set_text(1, name);
-		row->set_text(2, field_text(entry.fields, "category"));
-		row->set_text(3, vformat("%s:%d", entry.path, entry.line + 1));
+		row->set_text(2, vformat("%s:%d", entry.path, entry.line + 1));
 		Dictionary source;
 		source["path"] = entry.path;
 		source["line"] = entry.line;
@@ -155,11 +151,9 @@ void GameDatabase::_filter_changed() {
 		for (int column = 0; column < entities->get_columns(); column++) {
 			row->set_tooltip_text(column, tooltip);
 		}
-		visible_count++;
 	}
-	empty_state->set_visible(visible_count == 0);
+	empty_state->set_visible(root->get_first_child() == nullptr);
 	empty_state->set_text(index->get_entries().is_empty() ? TTR("No entity definitions found. Extend EntityContainer and add nested entity classes.") : TTR("No entities match the current filters."));
-	status->set_text(vformat(TTR("%d of %d entities"), visible_count, index->get_entries().size()));
 }
 
 void GameDatabase::_open_source(const String &p_path, int p_line) {
@@ -220,14 +214,13 @@ GameDatabase::GameDatabase() {
 
 	entities = memnew(Tree);
 	entities->set_name("Entities");
-	entities->set_columns(4);
+	entities->set_columns(3);
 	entities->set_hide_root(true);
 	entities->set_select_mode(Tree::SELECT_ROW);
 	entities->set_column_titles_visible(true);
 	entities->set_column_title(0, TTR("ID"));
 	entities->set_column_title(1, TTR("Name"));
-	entities->set_column_title(2, TTR("Category"));
-	entities->set_column_title(3, TTR("Source"));
+	entities->set_column_title(2, TTR("Source"));
 	for (int column = 0; column < entities->get_columns(); column++) {
 		entities->set_column_custom_minimum_width(column, 130 * EDSCALE);
 	}
@@ -238,9 +231,6 @@ GameDatabase::GameDatabase() {
 	empty_state->set_name("EmptyState");
 	empty_state->set_autowrap_mode(TextServer::AUTOWRAP_WORD_SMART);
 	content->add_child(empty_state);
-	status = memnew(Label);
-	status->set_name("Status");
-	content->add_child(status);
 	_index_changed();
 }
 

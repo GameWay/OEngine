@@ -48,7 +48,6 @@ class GameDatabase : public EditorDock {
 	OptionButton *category_filter = nullptr;
 	Button *refresh_button = nullptr;
 	Tree *entities = nullptr;
-	Label *status = nullptr;
 	Label *empty_state = nullptr;
 
 	void _index_changed();

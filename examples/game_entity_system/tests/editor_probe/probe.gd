@@ -8,7 +8,6 @@ var entity_tree: Tree
 var query: LineEdit
 var category_filter: OptionButton
 var diagnostics: Tree
-var status: Label
 var refresh_button: Button
 var original_swords: String = ""
 var editor_buffer: CodeEdit
@@ -130,10 +129,9 @@ func _run() -> void:
     var problems = _find(base, "Problems")
     diagnostics = _find(problems, "Diagnostics") as Tree if problems != null else null
     _check(_find(database, "Diagnostics") == null, "Game Database has no diagnostics panel")
-    status = _find(database, "Status") as Label
     refresh_button = _find(database, "Refresh") as Button
     _check(entity_tree != null and query != null and category_filter != null
-        and diagnostics != null and status != null and refresh_button != null, "Stable UI controls exist")
+        and diagnostics != null and refresh_button != null, "Stable UI controls exist")
     if entity_tree == null or refresh_button == null:
         _finish()
         return
@@ -141,15 +139,15 @@ func _run() -> void:
     await _wait_until(func(): return category_filter.item_count >= 3, "Categories indexed")
     _check(category_filter.get_selected_metadata() == "" and category_filter.get_item_text(0) == "None" and _rows().is_empty(), "None selected and table empty at startup")
     _check(_select_filter(category_filter, "weapons.swords"), "Initial category selected")
-    _check(_rows().size() == 3, "Only selected category is displayed", status.text)
+    _check(_rows().size() == 3, "Only selected category is displayed")
     var fire = _row_by_id("item.fire_sword")
     _check(fire != null, "Fire sword found")
     if fire != null:
-        _check(entity_tree.columns == 4, "Only universal entity columns")
+        _check(entity_tree.columns == 3, "Only universal entity columns")
         var source: Dictionary = fire.get_metadata(0)
         original_swords = FileAccess.get_file_as_string("res://content/items_swords.gd")
         var expected_line = _source_line(original_swords, "class FireSword extends ItemDesc:")
-        _check(fire.get_text(3) == "res://content/items_swords.gd:%d" % (expected_line + 1), "Source column")
+        _check(fire.get_text(2) == "res://content/items_swords.gd:%d" % (expected_line + 1), "Source column")
         _check(source.get("path") == "res://content/items_swords.gd" and source.get("line") == expected_line,
             "Zero-based source metadata", "expected line=%d actual=%s" % [expected_line, JSON.stringify(source)])
     _check(_select_filter(category_filter, "weapons.swords"), "Sword category available")
@@ -288,12 +286,12 @@ func _run() -> void:
     await _wait_until(func(): return _select_filter(category_filter, "project_custom"), "Custom category available")
     await _wait_until(func(): return _row_by_id("custom.entry") != null, "Arbitrary entity in inherited container")
     var custom = _row_by_id("custom.entry")
-    _check(custom != null and custom.get_text(2) == "project_custom", "Category resolves external nested StringName constant")
+    _check(custom != null and String(category_filter.get_selected_metadata()) == "project_custom", "Category resolves external nested StringName constant")
     _write("res://probe_categories.gd", "class_name ProbeCategoryConstants\nextends RefCounted\nclass Category:\n\tconst CUSTOM = &\"project_updated\"\n")
     await _scan()
     await _wait_until(func(): return _select_filter(category_filter, "project_updated"), "Updated category available")
-    await _wait_until(func(): return _row_by_id("custom.entry") != null and _row_by_id("custom.entry").get_text(2) == "project_updated", "Dependent category updates after constant edit")
-    _check(_row_by_id("custom.entry") != null and _row_by_id("custom.entry").get_text(2) == "project_updated", "Category changes propagate")
+    await _wait_until(func(): return _row_by_id("custom.entry") != null and String(category_filter.get_selected_metadata()) == "project_updated", "Dependent category updates after constant edit")
+    _check(_row_by_id("custom.entry") != null and String(category_filter.get_selected_metadata()) == "project_updated", "Category changes propagate")
     for fixture_path in ["res://probe_categories.gd", "res://probe_container_base.gd", "res://probe_custom.gd"]:
         DirAccess.remove_absolute(ProjectSettings.globalize_path(fixture_path))
     await _scan()
@@ -360,8 +358,8 @@ func _check_entity_picker() -> void:
     _check(invalid.reload() == ERR_PARSE_ERROR, "Entity annotation rejects non-StringName properties")
     var inspector = get_editor_interface().get_inspector()
     inspector.edit(target)
-    await _wait_until(func(): return _find(inspector, "PickEntity") != null, "Entity inspector editor created")
-    var pick = _find(inspector, "PickEntity") as Button
+    await _wait_until(func(): return _find(inspector, "EntityMenuButton") != null, "Entity inspector editor created")
+    var pick = _find(inspector, "EntityMenuButton") as Button
     if pick == null:
         inspector.edit(null)
         target.free()
@@ -369,15 +367,17 @@ func _check_entity_picker() -> void:
     var property = pick.get_parent()
     while property != null and not property is EditorProperty:
         property = property.get_parent()
-    var picker = _find(property, "EntityPicker") as ConfirmationDialog
+    var picker = _find(property, "EntityDropdown") as PopupPanel
     var results = _find(property, "EntityResults") as Tree
     var search = _find(property, "EntityQuery") as LineEdit
     var warning = _find(property, "EntityIDWarning") as Label
     _check(_find(property, "ClearEntity") == null, "No separate Clear button")
-    var source_button = _find(property, "OpenEntitySource") as Button
+    var entity_menu = _find(property, "EntityContextMenu") as PopupMenu
     pick.pressed.emit()
+    entity_menu.hide()
+    entity_menu.id_pressed.emit(0)
     await _wait_until(func(): return results.get_root() != null and results.get_root().get_child_count() == 3, "Picker filters indexed category")
-    _check(results.get_root().get_child_count() == 3, "Picker contains only selected category")
+    _check(results.columns == 2 and results.get_root().get_child_count() == 3, "Picker contains only selected category and two columns")
     search.text = "FireSword"
     search.text_changed.emit(search.text)
     _check(results.get_root().get_child_count() == 1, "Picker searches class or ID")
@@ -386,7 +386,6 @@ func _check_entity_picker() -> void:
     _check(results.get_root().get_child_count() == 1, "Picker searches display names")
     var chosen = results.get_root().get_first_child()
     chosen.select(0)
-    results.item_activated.emit()
     await _wait_until(func(): return target.definition_id == &"item.fire_sword", "Choosing entity writes StringName")
     _check(target.definition_id == &"item.fire_sword" and typeof(target.definition_id) == TYPE_STRING_NAME, "Selection preserves StringName ID")
     var history_manager = get_undo_redo()
@@ -396,7 +395,7 @@ func _check_entity_picker() -> void:
     history.redo()
     _check(target.definition_id == &"item.fire_sword", "Entity selection supports redo")
     property.update_property()
-    _check(not warning.visible and not source_button.disabled, "Valid ID has source navigation and no warning")
+    _check(not warning.visible and not entity_menu.is_item_disabled(1), "Valid ID has source navigation and no warning")
     var scene = PackedScene.new()
     _check(scene.pack(target) == OK and ResourceSaver.save(scene, "res://probe_reference.tscn") == OK, "Entity reference scene saves")
     var restored = (load("res://probe_reference.tscn") as PackedScene).instantiate()
@@ -405,7 +404,7 @@ func _check_entity_picker() -> void:
     target.definition_id = &"npc.city.guard"
     property.update_property()
     await _wait_until(func(): return warning.visible, "Wrong-category warning updated")
-    _check(warning.visible and source_button.disabled, "Wrong-category ID is flagged")
+    _check(warning.visible and entity_menu.is_item_disabled(1), "Wrong-category ID is flagged")
     var input = _find(property, "EntityIDValue") as LineEdit
     input.text = "missing.entity"
     input.text_changed.emit(input.text)
@@ -424,6 +423,8 @@ func _check_entity_picker() -> void:
     await _scan()
     await _wait_until(func(): return warning.visible, "Duplicate ID updates inspector warning")
     pick.pressed.emit()
+    entity_menu.hide()
+    entity_menu.id_pressed.emit(0)
     search.text = "item.fire_sword"
     search.text_changed.emit(search.text)
     _check(results.get_root().get_child_count() == 2 and not results.get_root().get_first_child().is_selectable(0), "Duplicate IDs cannot be chosen")
@@ -431,11 +432,11 @@ func _check_entity_picker() -> void:
     DirAccess.remove_absolute(ProjectSettings.globalize_path("res://probe_picker_duplicate.gd"))
     await _scan()
     await _wait_until(func(): return not warning.visible, "Removing duplicate restores valid reference")
-    source_button.pressed.emit()
+    entity_menu.id_pressed.emit(1)
     await get_tree().create_timer(0.1).timeout
     _check(get_editor_interface().get_script_editor().get_current_script().resource_path == "res://content/items_swords.gd", "Entity source button opens declaration")
     property.set_read_only(true)
-    _check(pick.disabled and not input.editable, "Read-only properties disable editing")
+    _check(entity_menu.is_item_disabled(0) and not input.editable, "Read-only properties disable editing")
     inspector.edit(null)
     target.free()
     DirAccess.remove_absolute(ProjectSettings.globalize_path(path))
