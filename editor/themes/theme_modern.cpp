@@ -1700,6 +1700,7 @@ void ThemeModern::populate_editor_styles(const Ref<EditorTheme> &p_theme, Editor
 
 		// This stylebox is used in 3d and 2d viewports (no borders).
 		Ref<StyleBoxFlat> style_content_panel_vp = p_config.content_panel_style->duplicate();
+		style_content_panel_vp->set_corner_radius_all(EDSCALE_RND(p_config.corner_radius));
 		style_content_panel_vp->set_content_margin_individual(p_config.border_width * 2, EDSCALE_RND(p_config.base_margin), p_config.border_width * 2, p_config.border_width * 2);
 		p_theme->set_stylebox("Content", EditorStringName(EditorStyles), style_content_panel_vp);
 
@@ -2146,6 +2147,22 @@ void ThemeModern::populate_editor_styles(const Ref<EditorTheme> &p_theme, Editor
 			p_theme->set_stylebox(SceneStringName(panel), "PanelContainerTabbarInner", style_tabbar_background_inner);
 		}
 
+		// Main screen tabs and adjacent run controls share the dock panel color.
+		// The surrounding toolbar panel already provides the outer padding.
+		p_theme->set_stylebox("WorkspaceRunBar", EditorStringName(EditorStyles), EditorThemeManager::make_empty_stylebox(0, 0, 0, 0));
+		p_theme->set_type_variation("WorkspaceRunButtons", "HBoxContainer");
+		p_theme->set_constant("separation", "WorkspaceRunButtons", p_config.separation_margin);
+		p_theme->set_type_variation("WorkspaceToolbarPanel", "PanelContainer");
+		Ref<StyleBoxFlat> workspace_toolbar_panel = p_config.content_panel_style->duplicate();
+		workspace_toolbar_panel->set_corner_radius_all(EDSCALE_RND(p_config.corner_radius));
+		workspace_toolbar_panel->set_content_margin_all(p_config.base_margin * EDSCALE);
+		p_theme->set_stylebox(SceneStringName(panel), "WorkspaceToolbarPanel", workspace_toolbar_panel);
+		p_theme->set_type_variation("WorkspaceToolbarGap", "MarginContainer");
+		p_theme->set_constant("margin_left", "WorkspaceToolbarGap", p_config.separation_margin);
+		p_theme->set_constant("margin_right", "WorkspaceToolbarGap", 0);
+		p_theme->set_constant("margin_top", "WorkspaceToolbarGap", 0);
+		p_theme->set_constant("margin_bottom", "WorkspaceToolbarGap", 0);
+
 		// PanelContainerButtonGroup.
 		{
 			p_theme->set_type_variation("PanelContainerButtonGroup", "PanelContainer");
@@ -2504,6 +2521,20 @@ void ThemeModern::populate_editor_styles(const Ref<EditorTheme> &p_theme, Editor
 		p_theme->set_stylebox("DictionaryAddItem0", EditorStringName(EditorStyles), style_dictionary_add_item);
 
 		// Object selector.
+		p_theme->set_type_variation("InspectorObjectSelector", "Button");
+		Ref<StyleBoxFlat> object_selector_field = p_theme->get_stylebox(CoreStringName(normal), SNAME("LineEdit"));
+		for (const char *state : { "normal", "hover", "pressed", "hover_pressed", "disabled" }) {
+			Ref<StyleBoxFlat> selector_style = p_config.button_style->duplicate();
+			selector_style->set_bg_color(object_selector_field->get_bg_color());
+			selector_style->set_border_width_all(EDSCALE_RND(1));
+			selector_style->set_border_color(p_config.dropdown_border_color);
+			if (String(state) == "hover" || String(state) == "hover_pressed") {
+				selector_style->set_border_color(p_config.dropdown_hover_border_color);
+			}
+			selector_style->set_corner_radius_all(EDSCALE_RND(p_config.corner_radius));
+			p_theme->set_stylebox(state, "InspectorObjectSelector", selector_style);
+		}
+
 		p_theme->set_type_variation("ObjectSelectorMargin", "MarginContainer");
 		p_theme->set_constant("margin_left", "ObjectSelectorMargin", EDSCALE_RND(p_config.base_margin * 2));
 		p_theme->set_constant("margin_right", "ObjectSelectorMargin", EDSCALE_RND(p_config.base_margin * 2.5));

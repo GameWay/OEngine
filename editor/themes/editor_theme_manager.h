@@ -59,6 +59,8 @@ public:
 
 		Color base_color;
 		Color accent_color;
+		Color dropdown_border_color = Color(0.3, 0.3, 0.3);
+		Color dropdown_hover_border_color = Color(1, 1, 1);
 		float contrast = 1.0;
 		float icon_saturation = 1.0;
 

@@ -1277,6 +1277,12 @@
 			- [b]Selected Only[/b] will only draw them for selected items.
 			- [b]All[/b] will always draw them for all items.
 		</member>
+		<member name="interface/theme/dropdown_border_color" type="Color" setter="" getter="">
+			The normal border color of editor dropdown fields, including resource pickers and the Inspector object selector. Applies to both Modern and Classic styles.
+		</member>
+		<member name="interface/theme/dropdown_hover_border_color" type="Color" setter="" getter="">
+			The border color of editor dropdown fields when hovered, including the Inspector object selector. Applies to both Modern and Classic styles without changing the field background.
+		</member>
 		<member name="interface/theme/follow_system_theme" type="bool" setter="" getter="">
 			If [code]true[/code], the editor theme preset will attempt to automatically match the system theme.
 		</member>

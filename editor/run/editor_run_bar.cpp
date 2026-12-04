@@ -105,7 +105,7 @@ void EditorRunBar::_notification(int p_what) {
 
 				write_movie_panel->add_theme_style_override(SceneStringName(panel), get_theme_stylebox(SNAME("MovieWriterButtonPressed"), EditorStringName(EditorStyles)));
 			} else {
-				main_panel->add_theme_style_override(SceneStringName(panel), get_theme_stylebox(SNAME("LaunchPadNormal"), EditorStringName(EditorStyles)));
+				main_panel->add_theme_style_override(SceneStringName(panel), get_theme_stylebox(SNAME("WorkspaceRunBar"), EditorStringName(EditorStyles)));
 				write_movie_button->set_theme_type_variation("RunBarButtonMovieMakerDisabled");
 
 				write_movie_panel->add_theme_style_override(SceneStringName(panel), get_theme_stylebox(SNAME("MovieWriterButtonNormal"), EditorStringName(EditorStyles)));
@@ -121,6 +121,14 @@ void EditorRunBar::_reset_play_buttons() {
 	if (Engine::get_singleton()->is_recovery_mode_hint()) {
 		return;
 	}
+
+	play_button->set_visible(!is_playing());
+	stop_button->set_visible(is_playing());
+	pause_button->set_visible(is_playing());
+	replay_button->set_visible(is_playing());
+	replay_button->set_button_icon(get_editor_theme_icon(SNAME("Reload")));
+	play_scene_button->set_visible(!is_playing());
+	play_custom_scene_button->set_visible(!is_playing());
 
 	play_button->set_pressed(false);
 	play_button->set_button_icon(get_editor_theme_icon(SNAME("MainPlay")));
@@ -163,6 +171,17 @@ void EditorRunBar::_update_play_buttons() {
 	}
 }
 
+void EditorRunBar::_replay_pressed() {
+	if (current_mode == RUN_CURRENT) {
+		play_current_scene(true);
+	} else if (current_mode == RUN_CUSTOM) {
+		const String scene = run_custom_filename;
+		play_custom_scene(scene);
+	} else if (current_mode == RUN_MAIN) {
+		play_main_scene();
+	}
+}
+
 void EditorRunBar::_movie_maker_item_pressed(int p_id) {
 	switch (p_id) {
 		case MOVIE_MAKER_TOGGLE: {
@@ -182,10 +201,10 @@ void EditorRunBar::_movie_maker_item_pressed(int p_id) {
 
 void EditorRunBar::_write_movie_toggled(bool p_enabled) {
 	if (p_enabled) {
-		add_theme_style_override(SceneStringName(panel), get_theme_stylebox(SNAME("LaunchPadMovieMode"), EditorStringName(EditorStyles)));
+		main_panel->add_theme_style_override(SceneStringName(panel), get_theme_stylebox(SNAME("LaunchPadMovieMode"), EditorStringName(EditorStyles)));
 		write_movie_panel->add_theme_style_override(SceneStringName(panel), get_theme_stylebox(SNAME("MovieWriterButtonPressed"), EditorStringName(EditorStyles)));
 	} else {
-		add_theme_style_override(SceneStringName(panel), get_theme_stylebox(SNAME("LaunchPadNormal"), EditorStringName(EditorStyles)));
+		main_panel->add_theme_style_override(SceneStringName(panel), get_theme_stylebox(SNAME("WorkspaceRunBar"), EditorStringName(EditorStyles)));
 		write_movie_panel->add_theme_style_override(SceneStringName(panel), get_theme_stylebox(SNAME("MovieWriterButtonNormal"), EditorStringName(EditorStyles)));
 	}
 }
@@ -583,6 +602,7 @@ EditorRunBar::EditorRunBar() {
 	outer_hbox->add_child(main_panel);
 
 	main_hbox = memnew(HBoxContainer);
+	main_hbox->set_theme_type_variation("WorkspaceRunButtons");
 	main_panel->add_child(main_hbox);
 
 	if (Engine::get_singleton()->is_recovery_mode_hint()) {
@@ -655,6 +675,15 @@ EditorRunBar::EditorRunBar() {
 	ED_SHORTCUT("editor/stop_running_project", TTRC("Stop Running Project"), Key::F8);
 	ED_SHORTCUT_OVERRIDE("editor/stop_running_project", "macos", KeyModifierMask::META | Key::PERIOD);
 	stop_button->set_shortcut(ED_GET_SHORTCUT("editor/stop_running_project"));
+	main_hbox->move_child(stop_button, play_button->get_index());
+
+	replay_button = memnew(Button);
+	main_hbox->add_child(replay_button);
+	replay_button->set_theme_type_variation("RunBarButton");
+	replay_button->set_focus_mode(Control::FOCUS_ACCESSIBILITY);
+	replay_button->set_tooltip_text(TTRC("Restart the currently running project."));
+	replay_button->connect(SceneStringName(pressed), callable_mp(this, &EditorRunBar::_replay_pressed));
+
 
 	run_native = memnew(EditorRunNative);
 	main_hbox->add_child(run_native);

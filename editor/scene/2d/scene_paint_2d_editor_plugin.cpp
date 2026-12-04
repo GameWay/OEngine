@@ -937,7 +937,7 @@ ScenePaint2DEditor::ScenePaint2DEditor() {
 	toolbar->add_child(scene_picker_button);
 
 	recent_scenes_button = memnew(OptionButton);
-	recent_scenes_button->set_theme_type_variation(SceneStringName(FlatButton));
+	recent_scenes_button->set_theme_type_variation("EditorToolbarOptionButton");
 	recent_scenes_button->set_custom_minimum_size(Vector2(128 * EDSCALE, 0));
 	recent_scenes_button->set_fit_to_longest_item(false);
 	recent_scenes_button->connect(SceneStringName(item_selected), callable_mp(this, &ScenePaint2DEditor::_recent_item_selected));

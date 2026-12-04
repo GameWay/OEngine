@@ -74,6 +74,7 @@ class EditorRunBar : public MarginContainer {
 	Button *play_button = nullptr;
 	Button *pause_button = nullptr;
 	Button *stop_button = nullptr;
+	Button *replay_button = nullptr;
 	Button *play_scene_button = nullptr;
 	Button *play_custom_scene_button = nullptr;
 
@@ -93,6 +94,7 @@ class EditorRunBar : public MarginContainer {
 	String run_custom_filename;
 	String run_current_filename;
 
+	void _replay_pressed();
 	void _reset_play_buttons();
 	void _update_play_buttons();
 

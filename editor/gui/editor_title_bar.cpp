@@ -85,8 +85,9 @@ void EditorTitleBar::gui_input(const Ref<InputEvent> &p_event) {
 	}
 }
 
-void EditorTitleBar::set_center_control(Control *p_center_control) {
+void EditorTitleBar::set_center_control(Control *p_center_control, Control *p_trailing_control) {
 	center_control = p_center_control;
+	center_trailing_control = p_trailing_control;
 
 	if (center_control->get_parent() != this) {
 		center_control->reparent(this);
@@ -159,7 +160,9 @@ void EditorTitleBar::_notification(int p_what) {
 				int min_offset = prev->get_position().x + prev->get_combined_minimum_size().x;
 				int max_offset = next->get_position().x + next->get_size().x - next->get_combined_minimum_size().x - c_size.x;
 
-				int offset = (title_size.width - c_size.width) / 2;
+				// Keep the tabs centered; attached run controls extend to their right.
+				int trailing_width = center_trailing_control ? center_trailing_control->get_combined_minimum_size().x : 0;
+				int offset = (title_size.width - c_size.width + trailing_width) / 2;
 				offset = CLAMP(offset, min_offset, max_offset);
 
 				fit_child_in_rect(prev, Rect2i(prev->get_position().x, 0, offset - prev->get_position().x, title_size.height));

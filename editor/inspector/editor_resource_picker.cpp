@@ -1109,11 +1109,12 @@ void EditorResourcePicker::_notification(int p_what) {
 			}
 
 			quick_load_button->set_button_icon(get_editor_theme_icon(SNAME("LoadQuick")));
-			edit_button->set_button_icon(get_theme_icon(SNAME("select_arrow"), SNAME("Tree")));
+			edit_button->set_button_icon(get_editor_theme_icon(SNAME("GuiTabMenuHl")));
 		} break;
 
 		case NOTIFICATION_DRAW: {
-			draw_style_box(get_theme_stylebox(SceneStringName(panel), SNAME("Tree")), Rect2(Point2(), get_size()));
+			const bool hovered = editable && get_global_rect().has_point(get_global_mouse_position());
+			draw_style_box(get_theme_stylebox(hovered ? SNAME("hover") : CoreStringName(normal), SNAME("EditorResourcePicker")), Rect2(Point2(), get_size()));
 		} break;
 
 		case NOTIFICATION_SORT_CHILDREN: {
@@ -1278,6 +1279,7 @@ void EditorResourcePicker::set_editable(bool p_editable) {
 	assign_button->set_disabled(!editable && edited_resource.is_null());
 	quick_load_button->set_visible(editable && edited_resource.is_null());
 	edit_button->set_visible(editable);
+	queue_redraw();
 }
 
 bool EditorResourcePicker::is_editable() const {
@@ -1516,7 +1518,7 @@ EditorResourcePicker::EditorResourcePicker(bool p_hide_assign_button_controls) {
 	make_unique_button->set_tooltip_auto_translate_mode(AUTO_TRANSLATE_MODE_DISABLED);
 	make_unique_button->set_button_mask(MouseButtonMask::LEFT | MouseButtonMask::RIGHT);
 	make_unique_button->set_action_mode(BaseButton::ACTION_MODE_BUTTON_PRESS);
-	make_unique_button->set_theme_type_variation(SNAME("EditorInspectorButton"));
+	make_unique_button->set_theme_type_variation(SNAME("EditorResourcePickerButton"));
 	add_child(make_unique_button);
 	make_unique_button->connect(SceneStringName(pressed), callable_mp(this, &EditorResourcePicker::_on_unique_button_pressed));
 
@@ -1526,7 +1528,7 @@ EditorResourcePicker::EditorResourcePicker(bool p_hide_assign_button_controls) {
 	assign_button->set_accessibility_name(TTRC("Assign Resource"));
 	assign_button->set_expand_icon(true);
 	assign_button->set_clip_text(true);
-	assign_button->set_theme_type_variation(SNAME("EditorInspectorButton"));
+	assign_button->set_theme_type_variation(SNAME("EditorResourcePickerButton"));
 	assign_button->set_auto_translate_mode(AUTO_TRANSLATE_MODE_DISABLED);
 	SET_DRAG_FORWARDING_GCD(assign_button, EditorResourcePicker);
 	add_child(assign_button);
@@ -1546,13 +1548,13 @@ EditorResourcePicker::EditorResourcePicker(bool p_hide_assign_button_controls) {
 	}
 
 	quick_load_button = memnew(Button);
-	quick_load_button->set_theme_type_variation(SNAME("EditorInspectorFlatButton"));
+	quick_load_button->set_theme_type_variation(SNAME("EditorResourcePickerMenuButton"));
 	quick_load_button->set_tooltip_text(TTRC("Quick Load"));
 	add_child(quick_load_button);
 	quick_load_button->connect(SceneStringName(pressed), callable_mp(this, &EditorResourcePicker::_edit_menu_cbk).bind(OBJ_MENU_QUICKLOAD));
 
 	edit_button = memnew(Button);
-	edit_button->set_theme_type_variation(SNAME("EditorInspectorFlatButton"));
+	edit_button->set_theme_type_variation(SNAME("EditorResourcePickerMenuButton"));
 	edit_button->set_toggle_mode(true);
 	edit_button->set_action_mode(BaseButton::ACTION_MODE_BUTTON_PRESS);
 	edit_button->set_accessibility_name(TTRC("Edit"));
@@ -1561,6 +1563,12 @@ EditorResourcePicker::EditorResourcePicker(bool p_hide_assign_button_controls) {
 	edit_button->connect(SceneStringName(gui_input), callable_mp(this, &EditorResourcePicker::_button_input));
 
 	add_theme_constant_override("separation", 0);
+	connect(SceneStringName(mouse_entered), callable_mp((CanvasItem *)this, &CanvasItem::queue_redraw));
+	connect(SceneStringName(mouse_exited), callable_mp((CanvasItem *)this, &CanvasItem::queue_redraw));
+	for (Button *button : { assign_button, make_unique_button, quick_load_button, edit_button }) {
+		button->connect(SceneStringName(mouse_entered), callable_mp((CanvasItem *)this, &CanvasItem::queue_redraw));
+		button->connect(SceneStringName(mouse_exited), callable_mp((CanvasItem *)this, &CanvasItem::queue_redraw));
+	}
 }
 
 // EditorScriptPicker

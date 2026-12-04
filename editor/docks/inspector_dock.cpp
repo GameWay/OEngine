@@ -767,7 +767,7 @@ InspectorDock::InspectorDock(EditorData &p_editor_data) {
 
 	object_selector = memnew(EditorObjectSelector(EditorNode::get_singleton()->get_editor_selection_history()));
 	object_selector->set_h_size_flags(Control::SIZE_EXPAND_FILL);
-	object_selector->set_theme_type_variation("FlatMenuButton");
+	object_selector->set_theme_type_variation("InspectorObjectSelector");
 	general_options_hb->add_child(object_selector);
 
 	resource_save_button = memnew(Button);

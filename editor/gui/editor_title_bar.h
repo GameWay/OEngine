@@ -39,6 +39,7 @@ class EditorTitleBar : public HBoxContainer {
 	bool moving = false;
 	bool can_move = false;
 	Control *center_control = nullptr;
+	Control *center_trailing_control = nullptr;
 
 protected:
 	void _notification(int p_what);
@@ -47,7 +48,7 @@ protected:
 	static void _bind_methods() {}
 
 public:
-	void set_center_control(Control *p_center_control);
+	void set_center_control(Control *p_center_control, Control *p_trailing_control = nullptr);
 	Control *get_center_control() const;
 
 	void set_can_move_window(bool p_enabled);

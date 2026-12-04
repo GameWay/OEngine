@@ -64,6 +64,8 @@ uint32_t EditorThemeManager::ThemeConfiguration::hash() {
 
 	hash = hash_murmur3_one_32(base_color.to_rgba32(), hash);
 	hash = hash_murmur3_one_32(accent_color.to_rgba32(), hash);
+	hash = hash_murmur3_one_32(dropdown_border_color.to_rgba32(), hash);
+	hash = hash_murmur3_one_32(dropdown_hover_border_color.to_rgba32(), hash);
 	hash = hash_murmur3_one_float(contrast, hash);
 	hash = hash_murmur3_one_float(icon_saturation, hash);
 
@@ -230,6 +232,102 @@ Ref<EditorTheme> EditorThemeManager::_create_base_theme(const Ref<EditorTheme> &
 		ThemeClassic::populate_editor_styles(theme, config);
 	}
 
+	// Give dropdown fields the object selector appearance without changing their
+	// content margins, arrow placement, or keyboard focus styles.
+	theme->set_type_variation("EditorInspectorOptionButton", "OptionButton");
+	theme->set_type_variation("EditorToolbarOptionButton", "OptionButton");
+	for (const char *type : { "OptionButton", "EditorInspectorOptionButton", "EditorToolbarOptionButton" }) {
+		StringName geometry_type = SNAME("OptionButton");
+		if (String(type) == "EditorInspectorOptionButton") {
+			geometry_type = SNAME("EditorInspectorButton");
+		} else if (String(type) == "EditorToolbarOptionButton") {
+			geometry_type = SceneStringName(FlatButton);
+		}
+		Ref<StyleBox> normal_geometry = config.button_style;
+		if (theme->has_stylebox(CoreStringName(normal), geometry_type)) {
+			normal_geometry = theme->get_stylebox(CoreStringName(normal), geometry_type);
+		}
+		Ref<StyleBox> mirrored_geometry = normal_geometry;
+		if (theme->has_stylebox("normal_mirrored", geometry_type)) {
+			mirrored_geometry = theme->get_stylebox("normal_mirrored", geometry_type);
+		}
+		for (const char *state : { "normal", "hover", "pressed", "hover_pressed", "disabled" }) {
+			for (bool mirrored : { false, true }) {
+				Ref<StyleBoxFlat> style = theme->get_stylebox(state, SNAME("InspectorObjectSelector"))->duplicate();
+				const Ref<StyleBox> geometry = mirrored ? mirrored_geometry : normal_geometry;
+				for (int side = 0; side < 4; side++) {
+					style->set_content_margin(Side(side), geometry->get_content_margin(Side(side)));
+				}
+				theme->set_stylebox(String(state) + (mirrored ? "_mirrored" : ""), type, style);
+			}
+		}
+	}
+
+	// Resource pickers are composite fields: draw one outline around all buttons.
+	for (const char *state : { "normal", "hover" }) {
+		Ref<StyleBoxFlat> style = theme->get_stylebox(state, SNAME("InspectorObjectSelector"))->duplicate();
+		Ref<StyleBoxFlat> background = theme->get_stylebox(SceneStringName(panel), SNAME("Tree"));
+		if (background.is_valid()) {
+			style->set_bg_color(background->get_bg_color());
+		} else {
+			// Modern uses an empty Tree panel, which has no background color.
+			style->set_draw_center(false);
+		}
+		theme->set_stylebox(state, "EditorResourcePicker", style);
+	}
+	for (const char *type : { "EditorResourcePickerButton", "EditorResourcePickerMenuButton" }) {
+		const StringName base = String(type) == "EditorResourcePickerButton" ? SNAME("EditorInspectorButton") : SNAME("EditorInspectorFlatButton");
+		theme->set_type_variation(type, theme->has_stylebox(CoreStringName(normal), base) ? base : SNAME("Button"));
+		Ref<StyleBox> geometry = config.button_style;
+		if (theme->has_stylebox(CoreStringName(normal), base)) {
+			geometry = theme->get_stylebox(CoreStringName(normal), base);
+		}
+		for (const char *state : { "normal", "hover", "pressed", "hover_pressed", "disabled" }) {
+			Ref<StyleBoxFlat> style = config.button_style->duplicate();
+			for (int side = 0; side < 4; side++) {
+				style->set_content_margin(Side(side), geometry->get_content_margin(Side(side)));
+			}
+			style->set_draw_center(false);
+			style->set_border_width_all(0);
+			style->set_shadow_size(0);
+			theme->set_stylebox(state, type, style);
+			theme->set_stylebox(String(state) + "_mirrored", type, style);
+		}
+	}
+
+	// Keep editor tab variants detached and rounded in every state.
+	List<StringName> theme_types;
+	theme->get_type_list(&theme_types);
+	for (const StringName &type : theme_types) {
+		const bool container = type == SNAME("TabContainer") || theme->is_type_variation(type, SNAME("TabContainer"));
+		const bool bar = type == SNAME("TabBar") || theme->is_type_variation(type, SNAME("TabBar"));
+		if (!container && !bar) {
+			continue;
+		}
+		theme->set_constant("tab_separation", type, config.separation_margin);
+		for (const char *state : { "tab_selected", "tab_unselected", "tab_hovered", "tab_disabled", "tab_focus" }) {
+			Ref<StyleBoxFlat> style = theme->get_stylebox(state, type);
+			if (style.is_valid()) {
+				style = style->duplicate();
+				style->set_corner_radius_all(EDSCALE_RND(config.corner_radius));
+				style->set_expand_margin_all(0);
+				theme->set_stylebox(state, type, style);
+			}
+		}
+		if (container) {
+			Ref<StyleBox> header = theme->get_stylebox("tabbar_background", type)->duplicate();
+			header->set_content_margin(SIDE_BOTTOM, config.separation_margin);
+			theme->set_stylebox("tabbar_background", type, header);
+			Ref<StyleBoxFlat> panel = theme->get_stylebox(SceneStringName(panel), type);
+			if (panel.is_valid()) {
+				panel = panel->duplicate();
+				panel->set_corner_radius_all(EDSCALE_RND(config.corner_radius));
+				theme->set_stylebox(SceneStringName(panel), type, panel);
+			}
+		}
+	}
+	theme->set_constant("margin_bottom", "EditorSceneTabs", 0);
+
 	_populate_text_editor_styles(theme, config);
 	_populate_visual_shader_styles(theme, config);
 
@@ -248,6 +346,8 @@ EditorThemeManager::ThemeConfiguration EditorThemeManager::_create_theme_config(
 
 	config.base_color = EDITOR_GET("interface/theme/base_color");
 	config.accent_color = EDITOR_GET("interface/theme/accent_color");
+	config.dropdown_border_color = EDITOR_GET("interface/theme/dropdown_border_color");
+	config.dropdown_hover_border_color = EDITOR_GET("interface/theme/dropdown_hover_border_color");
 	config.contrast = EDITOR_GET("interface/theme/contrast");
 	config.icon_saturation = EDITOR_GET("interface/theme/icon_saturation");
 	config.corner_radius = EDITOR_GET("interface/theme/corner_radius");

@@ -161,6 +161,7 @@
 #include "scene/2d/node_2d.h"
 #include "scene/3d/bone_attachment_3d.h"
 #include "scene/animation/animation_tree.h"
+#include "scene/gui/margin_container.h"
 #include "scene/gui/color_picker.h"
 #include "scene/gui/control.h"
 #include "scene/gui/dialogs.h"
@@ -9246,7 +9247,7 @@ EditorNode::EditorNode() {
 
 	editor_main_screen = memnew(EditorMainScreen);
 	srt->add_child(editor_main_screen);
-	title_bar->set_center_control(editor_main_screen->get_internal_container());
+	editor_main_screen->get_internal_container()->reparent(title_bar);
 
 	editor_dock_manager->register_dock_slot(editor_main_screen);
 
@@ -9486,10 +9487,34 @@ EditorNode::EditorNode() {
 	right_menu_hb->set_mouse_filter(Control::MOUSE_FILTER_STOP);
 	title_bar->add_child(right_menu_hb);
 
-	title_bar->move_child(editor_main_screen->get_internal_container(), left_spacer->get_index());
+	HBoxContainer *workspace_toolbar = memnew(HBoxContainer);
+	workspace_toolbar->add_theme_constant_override("separation", 0);
+	workspace_toolbar->set_h_size_flags(Control::SIZE_SHRINK_CENTER);
+	workspace_toolbar->set_mouse_filter(Control::MOUSE_FILTER_PASS);
+	title_bar->add_child(workspace_toolbar);
+	title_bar->move_child(workspace_toolbar, left_spacer->get_index() + 1);
+
+	PanelContainer *workspace_tabs_panel = memnew(PanelContainer);
+	workspace_tabs_panel->set_theme_type_variation("WorkspaceToolbarPanel");
+	workspace_toolbar->add_child(workspace_tabs_panel);
+	editor_main_screen->get_internal_container()->reparent(workspace_tabs_panel);
+
+	// Include the gap in the trailing area so the tabs stay centered.
+	HBoxContainer *run_toolbar = memnew(HBoxContainer);
+	run_toolbar->add_theme_constant_override("separation", 0);
+	workspace_toolbar->add_child(run_toolbar);
+	MarginContainer *run_toolbar_gap = memnew(MarginContainer);
+	run_toolbar_gap->set_theme_type_variation("WorkspaceToolbarGap");
+	run_toolbar_gap->set_mouse_filter(Control::MOUSE_FILTER_IGNORE);
+	run_toolbar->add_child(run_toolbar_gap);
+	PanelContainer *run_toolbar_panel = memnew(PanelContainer);
+	run_toolbar_panel->set_theme_type_variation("WorkspaceToolbarPanel");
+	run_toolbar->add_child(run_toolbar_panel);
+	project_run_bar->reparent(run_toolbar_panel);
+	title_bar->set_center_control(workspace_toolbar, run_toolbar);
 
 	renderer = memnew(OptionButton);
-	renderer->set_flat(true);
+	renderer->set_flat(false);
 	renderer->set_theme_type_variation("TopBarOptionButton");
 	renderer->set_fit_to_longest_item(false);
 	renderer->set_focus_mode(Control::FOCUS_ACCESSIBILITY);
