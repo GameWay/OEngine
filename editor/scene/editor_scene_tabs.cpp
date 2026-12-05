@@ -61,6 +61,7 @@ void EditorSceneTabs::_notification(int p_what) {
 			scene_tabs->add_theme_constant_override("icon_max_width", get_theme_constant(SNAME("class_icon_size"), EditorStringName(Editor)));
 
 			scene_list->set_button_icon(get_editor_theme_icon(SNAME("GuiTabMenuHl")));
+			scene_overflow->set_button_icon(get_editor_theme_icon(SNAME("TabOverflow")));
 			_update_tab_titles();
 
 			scene_tab_add->set_button_icon(get_editor_theme_icon(SNAME("Add")));
@@ -137,7 +138,7 @@ void EditorSceneTabs::_scene_tab_input(const Ref<InputEvent> &p_input) {
 		if (tab_idx < 0 && mb->get_button_index() == MouseButton::LEFT && mb->is_double_click()) {
 			int tab_buttons = 0;
 			if (scene_tabs->get_offset_buttons_visible()) {
-				tab_buttons = get_theme_icon(SNAME("increment"), SNAME("TabBar"))->get_width() + get_theme_icon(SNAME("decrement"), SNAME("TabBar"))->get_width();
+				tab_buttons = scene_overflow->get_size().x;
 			}
 
 			if ((is_layout_rtl() && mb->get_position().x > tab_buttons) || (!is_layout_rtl() && mb->get_position().x < scene_tabs->get_size().width - tab_buttons)) {
@@ -266,7 +267,27 @@ void EditorSceneTabs::_update_scene_list() {
 	}
 }
 
+void EditorSceneTabs::_update_scene_overflow() {
+	PopupMenu *popup = scene_overflow->get_popup();
+	popup->clear();
+	for (int i = 0; i < scene_tabs->get_tab_count(); i++) {
+		if (!scene_tabs->is_tab_hidden(i) && !scene_tabs->is_tab_visible_in_bar(i)) {
+			popup->add_icon_item(scene_tabs->get_tab_icon(i), scene_tabs->get_tab_title(i), i);
+			popup->set_item_disabled(popup->get_item_count() - 1, scene_tabs->is_tab_disabled(i));
+		}
+	}
+}
+
+void EditorSceneTabs::_select_overflow_scene(int p_tab) {
+	if (p_tab < 0 || p_tab >= scene_tabs->get_tab_count() || scene_tabs->is_tab_hidden(p_tab) || scene_tabs->is_tab_disabled(p_tab)) {
+		return;
+	}
+	set_current_tab(p_tab);
+	scene_tabs->ensure_tab_visible(p_tab);
+}
+
 void EditorSceneTabs::update_scene_tabs() {
+	scene_overflow->get_popup()->hide();
 	static bool menu_initialized = false;
 	tab_preview_panel->hide();
 
@@ -493,6 +514,17 @@ EditorSceneTabs::EditorSceneTabs() {
 	scene_tabs->set_drag_to_rearrange_enabled(true);
 	scene_tabs->set_auto_translate_mode(AUTO_TRANSLATE_MODE_DISABLED);
 	scene_tabs->set_h_size_flags(Control::SIZE_EXPAND_FILL);
+
+	scene_overflow = memnew(MenuButton);
+	scene_overflow->set_flat(true);
+	scene_overflow->set_tooltip_text(TTR("Hidden tabs"));
+	scene_overflow->set_accessibility_name(TTR("Hidden tabs"));
+	scene_overflow->set_focus_mode(Control::FOCUS_ALL);
+	scene_overflow->get_popup()->set_auto_translate_mode(AUTO_TRANSLATE_MODE_DISABLED);
+	scene_overflow->connect("about_to_popup", callable_mp(this, &EditorSceneTabs::_update_scene_overflow));
+	scene_overflow->get_popup()->connect(SceneStringName(id_pressed), callable_mp(this, &EditorSceneTabs::_select_overflow_scene));
+	scene_tabs->set_overflow_button(scene_overflow);
+
 	tabbar_container->add_child(scene_tabs);
 
 	scene_tabs->connect("tab_changed", callable_mp(this, &EditorSceneTabs::_scene_tab_changed));

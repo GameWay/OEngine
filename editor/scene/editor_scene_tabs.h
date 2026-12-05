@@ -65,6 +65,7 @@ private:
 	TabBar *scene_tabs = nullptr;
 	PopupMenu *scene_tabs_context_menu = nullptr;
 	MenuButton *scene_list = nullptr;
+	MenuButton *scene_overflow = nullptr;
 	Button *scene_tab_add = nullptr;
 	Control *scene_tab_add_ph = nullptr;
 
@@ -86,6 +87,8 @@ private:
 	void _update_context_menu(int p_index);
 	void _custom_menu_option(int p_option);
 	void _update_scene_list();
+	void _update_scene_overflow();
+	void _select_overflow_scene(int p_tab);
 
 	void _tab_preview_done(const String &p_path, const Ref<Texture2D> &p_preview, const Ref<Texture2D> &p_small_preview, int p_tab);
 	static Dictionary _get_context_data(int p_current_tab);

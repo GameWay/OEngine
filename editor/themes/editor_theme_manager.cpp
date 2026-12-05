@@ -42,7 +42,6 @@
 #include "editor/themes/editor_icons.h"
 #include "editor/themes/editor_scale.h"
 #include "editor/themes/editor_theme.h"
-#include "editor/themes/theme_classic.h"
 #include "editor/themes/theme_modern.h"
 #include "scene/resources/style_box_flat.h"
 #include "scene/resources/style_box_line.h"
@@ -179,12 +178,7 @@ Ref<EditorTheme> EditorThemeManager::_create_base_theme(const Ref<EditorTheme> &
 
 	print_verbose(vformat("EditorTheme: Generating new theme for the config '%d'.", theme->get_generated_hash()));
 
-	bool is_default_style = config.style == "Modern";
-	if (is_default_style) {
-		ThemeModern::populate_shared_styles(theme, config);
-	} else {
-		ThemeClassic::populate_shared_styles(theme, config);
-	}
+	ThemeModern::populate_shared_styles(theme, config);
 
 	// Register icons.
 	{
@@ -224,13 +218,8 @@ Ref<EditorTheme> EditorThemeManager::_create_base_theme(const Ref<EditorTheme> &
 
 	print_verbose("EditorTheme: Generating new styles.");
 
-	if (is_default_style) {
-		ThemeModern::populate_standard_styles(theme, config);
-		ThemeModern::populate_editor_styles(theme, config);
-	} else {
-		ThemeClassic::populate_standard_styles(theme, config);
-		ThemeClassic::populate_editor_styles(theme, config);
-	}
+	ThemeModern::populate_standard_styles(theme, config);
+	ThemeModern::populate_editor_styles(theme, config);
 
 	// Give dropdown fields the object selector appearance without changing their
 	// content margins, arrow placement, or keyboard focus styles.
@@ -377,6 +366,20 @@ Ref<EditorTheme> EditorThemeManager::_create_base_theme(const Ref<EditorTheme> &
 			}
 		}
 	}
+	// BottomPanel provides its own selected tab, but otherwise inherits the
+	// generic selected-hovered tab with a prominent outline.
+	theme->set_stylebox("tab_selected_hovered", "BottomPanel", theme->get_stylebox("tab_selected", SNAME("BottomPanel")));
+	// Settings windows sit on a plain dialog surface. Give their top-level tabs
+	// the same quiet, filled treatment as the editor's other tab strips.
+	theme->set_type_variation("SettingsTabContainer", "TabContainer");
+	for (const char *state : { "tab_selected", "tab_selected_hovered", "tab_unselected", "tab_hovered", "tab_disabled" }) {
+		Ref<StyleBoxFlat> style = theme->get_stylebox(state, SNAME("TabContainer"))->duplicate();
+		style->set_border_width_all(0);
+		style->set_shadow_size(0);
+		style->set_corner_radius_all(EDSCALE_RND(config.corner_radius));
+		theme->set_stylebox(state, "SettingsTabContainer", style);
+	}
+	theme->set_constant("tab_separation", "SettingsTabContainer", config.separation_margin);
 	theme->set_constant("margin_bottom", "EditorSceneTabs", 0);
 
 	_populate_text_editor_styles(theme, config);
@@ -392,6 +395,10 @@ EditorThemeManager::ThemeConfiguration EditorThemeManager::_create_theme_config(
 	// Basic properties.
 
 	config.style = EDITOR_GET("interface/theme/style");
+	if (config.style != "Modern") {
+		config.style = "Modern";
+		EditorSettings::get_singleton()->set_manually("interface/theme/style", config.style);
+	}
 	config.preset = EDITOR_GET("interface/theme/color_preset");
 	config.spacing_preset = EDITOR_GET("interface/theme/spacing_preset");
 
@@ -424,13 +431,8 @@ EditorThemeManager::ThemeConfiguration EditorThemeManager::_create_theme_config(
 
 	// Handle theme style.
 	if (config.preset != "Custom") {
-		if (config.style == "Classic") {
-			config.draw_relationship_lines = RELATIONSHIP_ALL;
-			config.corner_radius = 3;
-		} else { // Default
-			config.draw_relationship_lines = config.default_relationship_lines;
-			config.corner_radius = config.default_corner_radius;
-		}
+		config.draw_relationship_lines = config.default_relationship_lines;
+		config.corner_radius = config.default_corner_radius;
 
 		EditorSettings::get_singleton()->set_initial_value("interface/theme/draw_relationship_lines", config.draw_relationship_lines);
 		EditorSettings::get_singleton()->set_initial_value("interface/theme/corner_radius", config.corner_radius);

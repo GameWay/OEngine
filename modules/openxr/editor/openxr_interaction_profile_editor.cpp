@@ -400,11 +400,6 @@ void OpenXRInteractionProfileEditor::_update_interaction_profile() {
 void OpenXRInteractionProfileEditor::_theme_changed() {
 	OpenXRInteractionProfileEditorBase::_theme_changed();
 
-	const bool is_theme_classic = EDITOR_GET("interface/theme/style") == "Classic";
-	if (is_theme_classic) {
-		interaction_profile_sc->add_theme_style_override(SceneStringName(panel), get_theme_stylebox(SceneStringName(panel), SNAME("Tree")));
-	}
-
 	for (int i = 0; i < interaction_profile_hb->get_child_count(); i++) {
 		Control *panel = Object::cast_to<Control>(interaction_profile_hb->get_child(i));
 		if (panel) {

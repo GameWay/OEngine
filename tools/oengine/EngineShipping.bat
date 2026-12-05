@@ -25,8 +25,8 @@ popd
 
 if not "%CODE%"=="0" (
     echo Build FAILED, exit code %CODE%.
+    pause
 ) else (
     echo Done.
 )
-pause
 exit /b %CODE%

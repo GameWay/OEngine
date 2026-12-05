@@ -1716,7 +1716,7 @@ SceneImportSettingsDialog::SceneImportSettingsDialog() {
 	data_mode = memnew(TabContainer);
 	tree_split->add_child(data_mode);
 	data_mode->set_custom_minimum_size(Size2(300 * EDSCALE, 0));
-	data_mode->set_theme_type_variation("TabContainerOdd");
+	data_mode->set_theme_type_variation("SettingsTabContainer");
 
 	property_split = memnew(HSplitContainer);
 	tree_split->add_child(property_split);

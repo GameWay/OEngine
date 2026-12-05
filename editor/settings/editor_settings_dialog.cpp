@@ -1004,7 +1004,7 @@ EditorSettingsDialog::EditorSettingsDialog() {
 	set_clamp_to_embedder(true);
 
 	tabs = memnew(TabContainer);
-	tabs->set_theme_type_variation("TabContainerOdd");
+	tabs->set_theme_type_variation("SettingsTabContainer");
 	tabs->connect("tab_changed", callable_mp(this, &EditorSettingsDialog::_tabs_tab_changed));
 	add_child(tabs);
 

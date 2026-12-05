@@ -64,8 +64,7 @@ void OpenXRActionMapEditor::_bind_methods() {
 void OpenXRActionMapEditor::_notification(int p_what) {
 	switch (p_what) {
 		case NOTIFICATION_THEME_CHANGED: {
-			const bool is_theme_classic = EDITOR_GET("interface/theme/style") == "Classic";
-			tabs->set_theme_type_variation(is_theme_classic ? "TabContainerOdd" : "TabContainerInner");
+			tabs->set_theme_type_variation("TabContainerInner");
 		} break;
 
 		case NOTIFICATION_READY: {
