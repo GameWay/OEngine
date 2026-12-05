@@ -1750,7 +1750,12 @@ void ThemeModern::populate_editor_styles(const Ref<EditorTheme> &p_theme, Editor
 		p_theme->set_constant("h_separation", "MainScreenContainer", 4);
 		p_theme->set_stylebox("tab_unselected", "MainScreenContainer", p_config.base_empty_wide_style);
 		p_theme->set_stylebox("tab_selected", "MainScreenContainer", p_config.base_empty_wide_style);
-		p_theme->set_stylebox("tab_hovered", "MainScreenContainer", p_config.base_empty_wide_style);
+		Ref<StyleBoxFlat> main_screen_tab_hover = p_config.base_style->duplicate();
+		main_screen_tab_hover->set_bg_color(p_config.mono_color * Color(1, 1, 1, 0.1));
+		for (int side = 0; side < 4; side++) {
+			main_screen_tab_hover->set_content_margin(Side(side), p_config.base_empty_wide_style->get_content_margin(Side(side)));
+		}
+		p_theme->set_stylebox("tab_hovered", "MainScreenContainer", main_screen_tab_hover);
 		p_theme->set_constant("tab_separation", "MainScreenContainer", 8 * EDSCALE);
 
 		// Main screen buttons.

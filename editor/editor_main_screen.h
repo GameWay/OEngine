@@ -36,6 +36,7 @@
 class ConfigFile;
 class EditorDock;
 class EditorPlugin;
+class Panel;
 
 #ifndef DISABLE_DEPRECATED
 class LegacyMainScreenContainer : public VBoxContainer {
@@ -53,6 +54,7 @@ class EditorMainScreen : public DockTabContainer {
 	GDCLASS(EditorMainScreen, DockTabContainer);
 
 private:
+	Panel *selected_tab_hover = nullptr;
 #ifndef DISABLE_DEPRECATED
 	VBoxContainer *main_screen_vbox = nullptr;
 	Vector<EditorPlugin *> editor_table;
