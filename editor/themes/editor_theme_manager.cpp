@@ -263,6 +263,57 @@ Ref<EditorTheme> EditorThemeManager::_create_base_theme(const Ref<EditorTheme> &
 		}
 	}
 
+	// Explicitly match field focus geometry instead of inheriting Button/default
+	// focus outlines, which can add a second, differently rounded border.
+	Ref<StyleBoxFlat> field_geometry = theme->get_stylebox(CoreStringName(normal), SNAME("LineEdit"));
+	Ref<StyleBoxFlat> field_focus = theme->get_stylebox("focus", SNAME("LineEdit"));
+	if (field_geometry.is_valid() && field_focus.is_valid()) {
+		field_focus = field_focus->duplicate();
+		for (int corner = 0; corner < 4; corner++) {
+			field_focus->set_corner_radius(Corner(corner), field_geometry->get_corner_radius(Corner(corner)));
+		}
+		field_focus->set_corner_detail(16);
+		field_focus->set_aa_size(0.5 * EDSCALE_RND(1));
+		field_focus->set_shadow_size(0);
+		field_focus->set_expand_margin_all(0);
+		for (const char *type : { "OptionButton", "EditorInspectorOptionButton", "EditorToolbarOptionButton", "InspectorObjectSelector" }) {
+			theme->set_stylebox("focus", type, field_focus);
+		}
+	}
+
+	// Numeric fields can be flat or contain axis labels, so use a separate outline.
+	for (const char *state : { "normal", "hover" }) {
+		Ref<StyleBoxFlat> outline = theme->get_stylebox(state, SNAME("InspectorObjectSelector"))->duplicate();
+		outline->set_draw_center(false);
+		outline->set_shadow_size(0);
+		outline->set_content_margin_all(0);
+		theme->set_stylebox(String("border_") + state, "EditorSpinSlider", outline);
+	}
+
+	// Boolean fields retain their icons and content margins in every state.
+	for (const char *type : { "CheckBox", "CheckButton" }) {
+		Ref<StyleBox> geometry = theme->get_stylebox(CoreStringName(normal), type);
+		Ref<StyleBoxFlat> normal = geometry;
+		for (const char *state : { "normal", "hover", "pressed", "hover_pressed", "disabled" }) {
+			Ref<StyleBoxFlat> style;
+			if (normal.is_valid()) {
+				style = normal->duplicate();
+			} else {
+				style = config.button_style->duplicate();
+				style->set_draw_center(false);
+			}
+			for (int side = 0; side < 4; side++) {
+				style->set_content_margin(Side(side), geometry->get_content_margin(Side(side)));
+			}
+			style->set_corner_radius_all(EDSCALE_RND(config.corner_radius));
+			style->set_border_width_all(EDSCALE_RND(1));
+			style->set_border_color(String(state) == "hover" || String(state) == "hover_pressed" ? config.dropdown_hover_border_color : config.dropdown_border_color);
+			style->set_shadow_size(0);
+			theme->set_stylebox(state, type, style);
+			theme->set_stylebox(String(state) + "_mirrored", type, style);
+		}
+	}
+
 	// Resource pickers are composite fields: draw one outline around all buttons.
 	for (const char *state : { "normal", "hover" }) {
 		Ref<StyleBoxFlat> style = theme->get_stylebox(state, SNAME("InspectorObjectSelector"))->duplicate();

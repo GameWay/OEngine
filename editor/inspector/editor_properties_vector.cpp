@@ -166,6 +166,7 @@ void EditorPropertyVectorN::setup(const EditorPropertyRangeHint &p_range_hint, b
 }
 
 EditorPropertyVectorN::EditorPropertyVectorN(Variant::Type p_type, bool p_force_wide, bool p_horizontal) {
+	set_draw_background(false);
 	vector_type = p_type;
 	switch (vector_type) {
 		case Variant::VECTOR2:
@@ -213,7 +214,7 @@ EditorPropertyVectorN::EditorPropertyVectorN(Variant::Type p_type, bool p_force_
 	for (int i = 0; i < component_count; i++) {
 		spin[i] = memnew(EditorSpinSlider);
 		bc->add_child(spin[i]);
-		spin[i]->set_flat(true);
+		spin[i]->set_flat(false);
 		spin[i]->set_label(String(COMPONENT_LABELS[i]));
 		spin[i]->set_accessibility_name(String(COMPONENT_LABELS[i]));
 		if (horizontal) {

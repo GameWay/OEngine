@@ -100,8 +100,7 @@ private:
 
 	struct ThemeCache {
 		int inspector_property_height = 0;
-		int line_edit_margin = 0;
-		int line_edit_margin_empty = 0;
+		int label_value_separation = 0;
 
 		Color font_color;
 		Color font_uneditable_color;

@@ -344,14 +344,11 @@ void EditorSpinSlider::_update_value_input_stylebox() {
 		return;
 	}
 
-	// Add a left margin to the stylebox to make the number align with the Label
-	// when it's edited. The LineEdit "focus" stylebox uses the "normal" stylebox's
-	// default margins.
+	// Match the number's position when switching to text editing.
 	Ref<StyleBox> stylebox = theme_cache.normal->duplicate();
-	// TODO: Handle this internally instead of relying on the theme.
-	// Without a label the number is drawn at the stylebox's own margin, which the LineEdit already uses.
 	if (!get_label().is_empty()) {
-		stylebox->set_content_margin(is_layout_rtl() ? SIDE_RIGHT : SIDE_LEFT, theme_cache.line_edit_margin);
+		const int label_width = theme_cache.font->get_string_size(label, HORIZONTAL_ALIGNMENT_LEFT, -1, theme_cache.font_size).width;
+		stylebox->set_content_margin(is_layout_rtl() ? SIDE_RIGHT : SIDE_LEFT, theme_cache.normal->get_offset().x + label_width + theme_cache.label_value_separation);
 	}
 
 	value_input->add_theme_style_override(CoreStringName(normal), stylebox);
@@ -370,10 +367,9 @@ void EditorSpinSlider::_draw_spin_slider() {
 	}
 	Ref<Font> font = theme_cache.font;
 	int font_size = theme_cache.font_size;
-	int sep_base = 4 * EDSCALE;
-	// Gap between the label and the number, with the same margin on both sides of the label.
-	// Without a label there is nothing to separate, so the number starts at the stylebox margin.
-	int sep = label.is_empty() ? 0 : sep_base + sb->get_offset().x;
+	int sep_base = theme_cache.label_value_separation;
+	// The stylebox offset applies once at the outer edge; this is only the gap after the label.
+	int sep = label.is_empty() ? 0 : sep_base;
 
 	int label_width = font->get_string_size(label, HORIZONTAL_ALIGNMENT_LEFT, -1, font_size).width;
 	int number_width = size.width - sb->get_minimum_size().width - label_width - sep;
@@ -525,6 +521,8 @@ void EditorSpinSlider::_notification(int p_what) {
 
 		case NOTIFICATION_DRAW: {
 			_draw_spin_slider();
+			const bool hovered = !read_only && (mouse_over_spin || mouse_over_grabber || is_grabbing());
+			draw_style_box(get_theme_stylebox(hovered ? SNAME("border_hover") : SNAME("border_normal"), SNAME("EditorSpinSlider")), Rect2(Vector2(), get_size()));
 		} break;
 
 		case NOTIFICATION_WM_WINDOW_FOCUS_IN:
@@ -805,8 +803,7 @@ void EditorSpinSlider::_bind_methods() {
 	ADD_SIGNAL(MethodInfo("value_focus_exited"));
 
 	BIND_THEME_ITEM_EXT(Theme::DATA_TYPE_CONSTANT, EditorSpinSlider, inspector_property_height, "inspector_property_height", "Editor");
-	BIND_THEME_ITEM(Theme::DATA_TYPE_CONSTANT, EditorSpinSlider, line_edit_margin);
-	BIND_THEME_ITEM(Theme::DATA_TYPE_CONSTANT, EditorSpinSlider, line_edit_margin_empty);
+	BIND_THEME_ITEM(Theme::DATA_TYPE_CONSTANT, EditorSpinSlider, label_value_separation);
 
 	BIND_THEME_ITEM_EXT(Theme::DATA_TYPE_COLOR, EditorSpinSlider, font_color, "font_color", "LineEdit");
 	BIND_THEME_ITEM_EXT(Theme::DATA_TYPE_COLOR, EditorSpinSlider, font_uneditable_color, "font_uneditable_color", "LineEdit");

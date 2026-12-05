@@ -1810,11 +1810,7 @@ void ThemeClassic::populate_editor_styles(const Ref<EditorTheme> &p_theme, Edito
 		p_theme->set_icon("updown", "EditorSpinSlider", p_theme->get_icon(SNAME("GuiSpinboxUpdown"), EditorStringName(EditorIcons)));
 		p_theme->set_icon("updown_disabled", "EditorSpinSlider", p_theme->get_icon(SNAME("GuiSpinboxUpdownDisabled"), EditorStringName(EditorIcons)));
 
-		// EditorSpinSliders with a label have more space on the left, so add an
-		// higher margin to match the location where the text begins.
-		// The margin values below were determined by empirical testing.
-		p_theme->set_constant("line_edit_margin", "EditorSpinSlider", EDSCALE_RND(24));
-		p_theme->set_constant("line_edit_margin_empty", "EditorSpinSlider", EDSCALE_RND(16));
+		p_theme->set_constant("label_value_separation", "EditorSpinSlider", EDSCALE_RND(p_config.base_margin));
 
 		// Launch Pad and Play buttons.
 		Ref<StyleBoxFlat> style_launch_pad = EditorThemeManager::make_flat_stylebox(p_config.dark_color_1, EDSCALE_RND(2), 0, EDSCALE_RND(2), 0, p_config.corner_radius);
@@ -2303,7 +2299,10 @@ void ThemeClassic::populate_editor_styles(const Ref<EditorTheme> &p_theme, Edito
 		p_theme->set_type_variation("InspectorObjectSelector", "Button");
 		Ref<StyleBoxFlat> object_selector_field = p_theme->get_stylebox(CoreStringName(normal), SNAME("LineEdit"));
 		for (const char *state : { "normal", "hover", "pressed", "hover_pressed", "disabled" }) {
-			Ref<StyleBoxFlat> selector_style = p_config.button_style->duplicate();
+			Ref<StyleBoxFlat> selector_style = object_selector_field->duplicate();
+			for (int side = 0; side < 4; side++) {
+				selector_style->set_content_margin(Side(side), p_config.button_style->get_content_margin(Side(side)));
+			}
 			selector_style->set_bg_color(object_selector_field->get_bg_color());
 			selector_style->set_border_width_all(EDSCALE_RND(1));
 			selector_style->set_border_color(p_config.dropdown_border_color);
@@ -2311,6 +2310,13 @@ void ThemeClassic::populate_editor_styles(const Ref<EditorTheme> &p_theme, Edito
 				selector_style->set_border_color(p_config.dropdown_hover_border_color);
 			}
 			selector_style->set_corner_radius_all(EDSCALE_RND(p_config.corner_radius));
+			selector_style->set_corner_detail(16);
+			selector_style->set_shadow_size(0);
+			selector_style->set_expand_margin_all(0);
+			selector_style->set_anti_aliased(true);
+			// Keep the AA fringe narrower than the border, avoiding a collapsed
+			// border ring and bright seams where the rounded fill meets it.
+			selector_style->set_aa_size(0.5 * EDSCALE_RND(1));
 			p_theme->set_stylebox(state, "InspectorObjectSelector", selector_style);
 		}
 

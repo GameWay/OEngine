@@ -219,6 +219,7 @@ private:
 
 	bool selectable = true;
 	bool selected = false;
+	bool row_highlighted = false;
 	int selected_focusable;
 	bool deferred_drag_mode = false;
 

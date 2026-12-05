@@ -384,9 +384,39 @@ void EditorProperty::_update_multi_value() {
 	set_process_internal(true);
 }
 
+static bool _editor_property_has_visible_popup(Node *p_node) {
+	for (int i = 0; i < p_node->get_child_count(true); i++) {
+		Node *child = p_node->get_child(i, true);
+		Popup *popup = Object::cast_to<Popup>(child);
+		if ((popup && popup->is_visible()) || _editor_property_has_visible_popup(child)) {
+			return true;
+		}
+	}
+	return false;
+}
+
 void EditorProperty::_notification(int p_what) {
 	switch (p_what) {
 		case NOTIFICATION_INTERNAL_PROCESS: {
+			bool hovered = false;
+			if (is_visible_in_tree()) {
+				Node *hovered_node = get_viewport()->gui_get_hovered_control();
+				while (hovered_node) {
+					EditorProperty *hovered_property = Object::cast_to<EditorProperty>(hovered_node);
+					// An expanded resource remains hovered over its entire subtree.
+					if (hovered_property == this) {
+						hovered = Rect2(Vector2(), get_size()).has_point(get_local_mouse_position());
+						break;
+					}
+					hovered_node = hovered_node->get_parent();
+				}
+			}
+			const bool popup_open = is_visible_in_tree() && (selected || hovered || row_highlighted) && _editor_property_has_visible_popup(this);
+			const bool highlighted = hovered || popup_open;
+			if (highlighted != row_highlighted) {
+				row_highlighted = highlighted;
+				queue_redraw();
+			}
 			Control *focus = get_viewport()->gui_get_focus_owner();
 			// A spin slider can retain focus after its text input closes.
 			bool editing = focus && focus != this && is_ancestor_of(focus) && !Object::cast_to<EditorSpinSlider>(focus);
@@ -646,16 +676,19 @@ void EditorProperty::_notification(int p_what) {
 			// Only draw the label if it's not empty.
 			if (label.is_empty()) {
 				size.height = 0;
+			} else if (row_highlighted) {
+				// A bottom editor belongs to the same property row as its label.
+				draw_style_box(theme_cache.background_selected, Rect2(Vector2(), bottom_editor ? get_size() : size));
 			} else if (sub_inspector_color_level >= 0 && theme_cache.sub_inspector_background[sub_inspector_color_level].is_valid()) {
 				draw_style_box(theme_cache.sub_inspector_background[sub_inspector_color_level], Rect2(Vector2(), size));
 			} else {
-				draw_style_box(selected ? theme_cache.background_selected : theme_cache.background, Rect2(Vector2(), size));
+				draw_style_box(theme_cache.background, Rect2(Vector2(), size));
 			}
 
 			if (draw_top_bg && right_child_rect != Rect2() && draw_background) {
 				draw_style_box(theme_cache.child_background, right_child_rect);
 			}
-			if (bottom_child_rect != Rect2() && draw_background) {
+			if (bottom_child_rect != Rect2() && draw_background && !row_highlighted) {
 				draw_style_box(theme_cache.child_background, bottom_child_rect);
 			}
 
@@ -1836,6 +1869,7 @@ void EditorProperty::_bind_methods() {
 
 EditorProperty::EditorProperty() {
 	set_focus_mode(FOCUS_ACCESSIBILITY);
+	set_process_internal(true);
 
 	object = nullptr;
 	text_size = 0;
