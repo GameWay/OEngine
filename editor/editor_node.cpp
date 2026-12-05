@@ -9488,7 +9488,7 @@ EditorNode::EditorNode() {
 	title_bar->add_child(right_menu_hb);
 
 	HBoxContainer *workspace_toolbar = memnew(HBoxContainer);
-	workspace_toolbar->add_theme_constant_override("separation", 0);
+	workspace_toolbar->set_theme_type_variation("WorkspaceToolbar");
 	workspace_toolbar->set_h_size_flags(Control::SIZE_SHRINK_CENTER);
 	workspace_toolbar->set_mouse_filter(Control::MOUSE_FILTER_PASS);
 	title_bar->add_child(workspace_toolbar);
@@ -9501,7 +9501,7 @@ EditorNode::EditorNode() {
 
 	// Include the gap in the trailing area so the tabs stay centered.
 	HBoxContainer *run_toolbar = memnew(HBoxContainer);
-	run_toolbar->add_theme_constant_override("separation", 0);
+	run_toolbar->set_theme_type_variation("WorkspaceToolbar");
 	workspace_toolbar->add_child(run_toolbar);
 	MarginContainer *run_toolbar_gap = memnew(MarginContainer);
 	run_toolbar_gap->set_theme_type_variation("WorkspaceToolbarGap");

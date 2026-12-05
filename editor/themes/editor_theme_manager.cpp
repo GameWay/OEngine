@@ -356,7 +356,7 @@ Ref<EditorTheme> EditorThemeManager::_create_base_theme(const Ref<EditorTheme> &
 			continue;
 		}
 		theme->set_constant("tab_separation", type, config.separation_margin);
-		for (const char *state : { "tab_selected", "tab_unselected", "tab_hovered", "tab_disabled", "tab_focus" }) {
+		for (const char *state : { "tab_selected", "tab_selected_hovered", "tab_unselected", "tab_hovered", "tab_disabled", "tab_focus" }) {
 			Ref<StyleBoxFlat> style = theme->get_stylebox(state, type);
 			if (style.is_valid()) {
 				style = style->duplicate();

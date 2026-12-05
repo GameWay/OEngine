@@ -840,11 +840,13 @@ void ThemeClassic::populate_standard_styles(const Ref<EditorTheme> &p_theme, Edi
 		p_theme->set_stylebox(SceneStringName(panel), "TabContainer", p_config.tab_container_style);
 
 		p_theme->set_stylebox("tab_selected", "TabContainer", style_tab_selected);
+		p_theme->set_stylebox("tab_selected_hovered", "TabContainer", style_tab_selected);
 		p_theme->set_stylebox("tab_hovered", "TabContainer", style_tab_hovered);
 		p_theme->set_stylebox("tab_unselected", "TabContainer", style_tab_unselected);
 		p_theme->set_stylebox("tab_disabled", "TabContainer", style_tab_disabled);
 		p_theme->set_stylebox("tab_focus", "TabContainer", style_tab_focus);
 		p_theme->set_stylebox("tab_selected", "TabBar", style_tab_selected);
+		p_theme->set_stylebox("tab_selected_hovered", "TabBar", style_tab_selected);
 		p_theme->set_stylebox("tab_hovered", "TabBar", style_tab_hovered);
 		p_theme->set_stylebox("tab_unselected", "TabBar", style_tab_unselected);
 		p_theme->set_stylebox("tab_disabled", "TabBar", style_tab_disabled);
@@ -1669,8 +1671,8 @@ void ThemeClassic::populate_editor_styles(const Ref<EditorTheme> &p_theme, Edito
 
 		// 2D, 3D, and Game toolbar.
 		p_theme->set_type_variation("MainToolBarMargin", "MarginContainer");
-		p_theme->set_constant("margin_left", "MainToolBarMargin", EDSCALE_RND(4));
-		p_theme->set_constant("margin_right", "MainToolBarMargin", EDSCALE_RND(4));
+		p_theme->set_constant("margin_left", "MainToolBarMargin", EDSCALE_RND(p_config.base_margin));
+		p_theme->set_constant("margin_right", "MainToolBarMargin", EDSCALE_RND(p_config.base_margin));
 
 		// 2D and 3D contextual toolbar.
 		// Use a custom stylebox to make contextual menu items stand out from the rest.
@@ -1708,11 +1710,17 @@ void ThemeClassic::populate_editor_styles(const Ref<EditorTheme> &p_theme, Edito
 		p_theme->set_color("font_unselected_color", "MainScreenContainer", p_config.font_color);
 		p_theme->set_color("icon_selected_color", "MainScreenContainer", p_config.accent_color);
 		p_theme->set_color("icon_unselected_color", "MainScreenContainer", Color(1, 1, 1, 1));
-		p_theme->set_constant("h_separation", "MainScreenContainer", 4);
+		p_theme->set_constant("h_separation", "MainScreenContainer", EDSCALE_RND(p_config.base_spacing));
+		p_theme->set_constant("minimum_content_height", "MainScreenContainer", EDSCALE_RND(80));
 		p_theme->set_stylebox("tab_unselected", "MainScreenContainer", menu_transparent_style);
 		p_theme->set_stylebox("tab_selected", "MainScreenContainer", menu_transparent_style);
-		p_theme->set_stylebox("tab_hovered", "MainScreenContainer", main_screen_button_hover);
-		p_theme->set_constant("tab_separation", "MainScreenContainer", 4 * EDSCALE);
+		Ref<StyleBoxFlat> main_screen_tab_hover = main_screen_button_hover->duplicate();
+		for (int side = 0; side < 4; side++) {
+			main_screen_tab_hover->set_content_margin(Side(side), menu_transparent_style->get_content_margin(Side(side)));
+		}
+		p_theme->set_stylebox("tab_hovered", "MainScreenContainer", main_screen_tab_hover);
+		p_theme->set_stylebox("tab_selected_hovered", "MainScreenContainer", main_screen_tab_hover);
+		p_theme->set_constant("tab_separation", "MainScreenContainer", EDSCALE_RND(p_config.base_spacing));
 
 		p_theme->set_type_variation("MainMenuBar", "FlatMenuButton");
 		p_theme->set_stylebox(CoreStringName(normal), "MainMenuBar", menu_transparent_style);
@@ -2091,6 +2099,8 @@ void ThemeClassic::populate_editor_styles(const Ref<EditorTheme> &p_theme, Edito
 		p_theme->set_stylebox("WorkspaceRunBar", EditorStringName(EditorStyles), EditorThemeManager::make_empty_stylebox(0, 0, 0, 0));
 		p_theme->set_type_variation("WorkspaceRunButtons", "HBoxContainer");
 		p_theme->set_constant("separation", "WorkspaceRunButtons", p_config.separation_margin);
+		p_theme->set_type_variation("WorkspaceToolbar", "HBoxContainer");
+		p_theme->set_constant("separation", "WorkspaceToolbar", 0);
 		p_theme->set_type_variation("WorkspaceToolbarPanel", "PanelContainer");
 		Ref<StyleBoxFlat> workspace_toolbar_panel = p_config.content_panel_style->duplicate();
 		workspace_toolbar_panel->set_corner_radius_all(EDSCALE_RND(p_config.corner_radius));
@@ -2105,6 +2115,8 @@ void ThemeClassic::populate_editor_styles(const Ref<EditorTheme> &p_theme, Edito
 		// PanelContainerButtonGroup.
 		{
 			p_theme->set_type_variation("PanelContainerButtonGroup", "PanelContainer");
+			p_theme->set_constant("minimum_height", "PanelContainerButtonGroup", EDSCALE_RND(32));
+			p_theme->set_constant("font_height_offset", "PanelContainerButtonGroup", EDSCALE_RND(p_config.base_spacing * 2 + 10));
 
 			Ref<StyleBoxFlat> style_button_group = p_theme->get_stylebox(SNAME("tabbar_background"), SNAME("TabContainer"))->duplicate();
 			style_button_group->set_content_margin_all(p_config.base_margin * EDSCALE);

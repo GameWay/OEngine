@@ -37,8 +37,6 @@
 #include "editor/plugins/editor_plugin.h"
 #include "editor/scene/3d/node_3d_editor_plugin.h"
 #include "editor/settings/editor_settings.h"
-#include "editor/themes/editor_scale.h"
-#include "scene/gui/panel.h"
 
 #ifndef DISABLE_DEPRECATED
 void LegacyMainScreenContainer::_force_dock_visible(EditorDock *p_dock, CanvasItem *p_child) {
@@ -91,26 +89,8 @@ void EditorMainScreen::_on_tab_changed(int p_tab) {
 
 void EditorMainScreen::_notification(int p_what) {
 	switch (p_what) {
-		case NOTIFICATION_INTERNAL_PROCESS: {
-			const bool hovered = is_visible_in_tree() && get_current_tab() >= 0 && get_tab_bar()->get_hovered_tab() == get_current_tab();
-			if (hovered) {
-				const Rect2 tab_rect = get_tab_bar()->get_tab_rect(get_current_tab());
-				if (selected_tab_hover->get_position() != tab_rect.position) {
-					selected_tab_hover->set_position(tab_rect.position);
-				}
-				if (selected_tab_hover->get_size() != tab_rect.size) {
-					selected_tab_hover->set_size(tab_rect.size);
-				}
-			}
-			if (selected_tab_hover->is_visible() != hovered) {
-				selected_tab_hover->set_visible(hovered);
-			}
-		} break;
-
 		case NOTIFICATION_THEME_CHANGED: {
-			if (selected_tab_hover) {
-				selected_tab_hover->add_theme_style_override(SceneStringName(panel), get_theme_stylebox(SNAME("tab_hovered"), SNAME("MainScreenContainer")));
-			}
+			set_custom_minimum_size(Size2(0, get_theme_constant(SNAME("minimum_content_height"))));
 		} break;
 
 		case NOTIFICATION_POSTINITIALIZE: {
@@ -121,7 +101,6 @@ void EditorMainScreen::_notification(int p_what) {
 
 		case NOTIFICATION_READY: {
 			set_popup(nullptr);
-			selected_tab_hover->add_theme_style_override(SceneStringName(panel), get_theme_stylebox(SNAME("tab_hovered"), SNAME("MainScreenContainer")));
 
 			for (int i = 0; i < get_tab_count(); i++) {
 				EditorDock *dock = get_dock(i);
@@ -204,20 +183,13 @@ void EditorMainScreen::remove_main_plugin(EditorPlugin *p_editor) {
 
 EditorMainScreen::EditorMainScreen() :
 		DockTabContainer(EditorDock::DOCK_SLOT_MAIN_SCREEN) {
-	set_process_internal(true);
 	layout = EditorDock::DOCK_LAYOUT_MAIN_SCREEN;
 	grid_rect = Rect2i(2, 0, 4, 4);
 
 	set_theme_type_variation("MainScreenContainer");
-	set_custom_minimum_size(Size2(0, 80) * EDSCALE);
 	set_v_size_flags(Control::SIZE_EXPAND_FILL);
 	set_draw_behind_parent(true);
 	get_tab_bar()->set_mouse_filter(Control::MOUSE_FILTER_PASS);
-	selected_tab_hover = memnew(Panel);
-	selected_tab_hover->set_mouse_filter(Control::MOUSE_FILTER_IGNORE);
-	selected_tab_hover->set_draw_behind_parent(true);
-	get_tab_bar()->add_child(selected_tab_hover);
-	selected_tab_hover->hide();
 
 #ifndef DISABLE_DEPRECATED
 	main_screen_vbox = memnew(LegacyMainScreenContainer);

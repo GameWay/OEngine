@@ -48,6 +48,14 @@ static inline Color _select_color(const Color &p_override_color, const Color &p_
 	return p_override_color.a > 0 ? p_override_color : p_default_color;
 }
 
+Ref<StyleBox> TabBar::_get_selected_style_for_layout() const {
+	// Reserve the wider selected state so hovering cannot resize the tab bar.
+	if (theme_cache.tab_selected_style->get_minimum_size().width >= theme_cache.tab_selected_hovered_style->get_minimum_size().width) {
+		return theme_cache.tab_selected_style;
+	}
+	return theme_cache.tab_selected_hovered_style;
+}
+
 Size2 TabBar::get_minimum_size() const {
 	Size2 ms;
 	Size2 combined_max = get_combined_maximum_size();
@@ -58,7 +66,9 @@ Size2 TabBar::get_minimum_size() const {
 		return ms;
 	}
 
-	int y_margin = MAX(MAX(MAX(theme_cache.tab_unselected_style->get_minimum_size().height, theme_cache.tab_hovered_style->get_minimum_size().height), theme_cache.tab_selected_style->get_minimum_size().height), theme_cache.tab_disabled_style->get_minimum_size().height);
+	const int selected_height = MAX(theme_cache.tab_selected_style->get_minimum_size().height, theme_cache.tab_selected_hovered_style->get_minimum_size().height);
+	const int other_height = MAX(MAX(theme_cache.tab_unselected_style->get_minimum_size().height, theme_cache.tab_hovered_style->get_minimum_size().height), theme_cache.tab_disabled_style->get_minimum_size().height);
+	int y_margin = MAX(selected_height, other_height);
 	int max_tab_width = 0;
 	int visible_tabs_count = 0;
 
@@ -74,7 +84,7 @@ Size2 TabBar::get_minimum_size() const {
 		if (tabs[i].disabled) {
 			style = theme_cache.tab_disabled_style;
 		} else if (current == i) {
-			style = theme_cache.tab_selected_style;
+			style = _get_selected_style_for_layout();
 		} else if (hover == i) {
 			style = theme_cache.tab_hovered_style;
 		} else {
@@ -821,7 +831,7 @@ void TabBar::_notification(int p_what) {
 
 			// Draw selected tab in the front, but only if it's visible.
 			if (current >= offset && current <= max_drawn_tab && !tabs[current].hidden) {
-				Ref<StyleBox> sb = tabs[current].disabled ? theme_cache.tab_disabled_style : theme_cache.tab_selected_style;
+				Ref<StyleBox> sb = tabs[current].disabled ? theme_cache.tab_disabled_style : (current == hover ? theme_cache.tab_selected_hovered_style : theme_cache.tab_selected_style);
 				Color col = _select_color(tabs[current].font_color_overrides[DrawMode::DRAW_PRESSED], theme_cache.font_selected_color);
 
 				_draw_tab(sb, col, theme_cache.icon_selected_color, current, rtl ? (size.width - tabs[current].ofs_cache - tabs[current].size_cache) : tabs[current].ofs_cache, has_focus(true));
@@ -2297,7 +2307,7 @@ int TabBar::get_tab_width(int p_idx) const {
 	if (tabs[p_idx].disabled) {
 		style = theme_cache.tab_disabled_style;
 	} else if (current == p_idx) {
-		style = theme_cache.tab_selected_style;
+		style = _get_selected_style_for_layout();
 		// Always pick the widest style between hovered and unselected, to avoid an infinite loop when switching tabs with the mouse.
 	} else if (theme_cache.tab_hovered_style->get_minimum_size().width > theme_cache.tab_unselected_style->get_minimum_size().width) {
 		style = theme_cache.tab_hovered_style;
@@ -2706,6 +2716,7 @@ void TabBar::_bind_methods() {
 	BIND_THEME_ITEM_CUSTOM(Theme::DATA_TYPE_STYLEBOX, TabBar, tab_unselected_style, "tab_unselected");
 	BIND_THEME_ITEM_CUSTOM(Theme::DATA_TYPE_STYLEBOX, TabBar, tab_hovered_style, "tab_hovered");
 	BIND_THEME_ITEM_CUSTOM(Theme::DATA_TYPE_STYLEBOX, TabBar, tab_selected_style, "tab_selected");
+	BIND_THEME_ITEM_CUSTOM(Theme::DATA_TYPE_STYLEBOX, TabBar, tab_selected_hovered_style, "tab_selected_hovered");
 	BIND_THEME_ITEM_CUSTOM(Theme::DATA_TYPE_STYLEBOX, TabBar, tab_disabled_style, "tab_disabled");
 	BIND_THEME_ITEM_CUSTOM(Theme::DATA_TYPE_STYLEBOX, TabBar, tab_focus_style, "tab_focus");
 

@@ -173,6 +173,7 @@ private:
 		Ref<StyleBox> tab_unselected_style;
 		Ref<StyleBox> tab_hovered_style;
 		Ref<StyleBox> tab_selected_style;
+		Ref<StyleBox> tab_selected_hovered_style;
 		Ref<StyleBox> tab_disabled_style;
 		Ref<StyleBox> tab_focus_style;
 
@@ -213,6 +214,7 @@ private:
 	Timer *hover_switch_delay = nullptr;
 
 	int get_tab_width(int p_idx) const;
+	Ref<StyleBox> _get_selected_style_for_layout() const;
 	Size2 _get_tab_icon_size(int p_idx) const;
 	void _ensure_no_over_offset();
 	int _get_buttons_width() const;

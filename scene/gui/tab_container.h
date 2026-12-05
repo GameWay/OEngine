@@ -85,6 +85,7 @@ private:
 		Ref<StyleBox> tab_unselected_style;
 		Ref<StyleBox> tab_hovered_style;
 		Ref<StyleBox> tab_selected_style;
+		Ref<StyleBox> tab_selected_hovered_style;
 		Ref<StyleBox> tab_disabled_style;
 		Ref<StyleBox> tab_focus_style;
 
