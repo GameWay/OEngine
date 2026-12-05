@@ -2452,6 +2452,14 @@ void ColorPickerButton::gui_input(const Ref<InputEvent> &p_event) {
 
 void ColorPickerButton::_notification(int p_what) {
 	switch (p_what) {
+		case NOTIFICATION_INTERNAL_PROCESS: {
+			const bool hovered = is_visible_in_tree() && !is_disabled() && Rect2(Vector2(), get_size()).has_point(get_local_mouse_position());
+			if (hovered != inspector_geometry_hovered) {
+				inspector_geometry_hovered = hovered;
+				queue_redraw();
+			}
+		} break;
+
 		case NOTIFICATION_ACCESSIBILITY_UPDATE: {
 			RID ae = get_accessibility_element();
 			ERR_FAIL_COND(ae.is_null());
@@ -2469,6 +2477,14 @@ void ColorPickerButton::_notification(int p_what) {
 			if (color.r > 1 || color.g > 1 || color.b > 1) {
 				// Draw an indicator to denote that the color is "overbright" and can't be displayed accurately in the preview
 				draw_texture(theme_cache.overbright_indicator, theme_cache.normal_style->get_offset());
+			}
+			if (inspector_geometry_hovered) {
+				Ref<StyleBoxFlat> hover_outline = get_theme_stylebox(SceneStringName(hover));
+				if (hover_outline.is_valid()) {
+					hover_outline = hover_outline->duplicate();
+					hover_outline->set_draw_center(false);
+					draw_style_box(hover_outline, Rect2(Point2(), get_size()));
+				}
 			}
 		} break;
 

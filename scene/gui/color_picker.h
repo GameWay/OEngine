@@ -524,6 +524,7 @@ class ColorPickerButton : public Button {
 	bool edit_alpha = true;
 	bool edit_intensity = true;
 	bool popup_was_open = false;
+	bool inspector_geometry_hovered = false;
 
 	struct ThemeCache {
 		Ref<StyleBox> normal_style;

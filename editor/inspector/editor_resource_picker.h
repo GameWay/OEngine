@@ -48,6 +48,7 @@ class EditorResourcePicker : public HBoxContainer {
 	Ref<Resource> edited_resource;
 
 	bool editable = true;
+	bool geometry_hovered = false;
 	bool dropping = false;
 	bool force_allow_unique = false;
 

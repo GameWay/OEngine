@@ -1095,6 +1095,14 @@ void EditorResourcePicker::_bind_methods() {
 
 void EditorResourcePicker::_notification(int p_what) {
 	switch (p_what) {
+		case NOTIFICATION_INTERNAL_PROCESS: {
+			const bool hovered = is_visible_in_tree() && editable && Rect2(Vector2(), get_size()).has_point(get_local_mouse_position());
+			if (hovered != geometry_hovered) {
+				geometry_hovered = hovered;
+				queue_redraw();
+			}
+		} break;
+
 		case NOTIFICATION_ENTER_TREE: {
 			EditorNode::get_singleton()->connect("resource_counter_changed", callable_mp(this, &EditorResourcePicker::_update_resource));
 			_update_resource();
@@ -1113,8 +1121,7 @@ void EditorResourcePicker::_notification(int p_what) {
 		} break;
 
 		case NOTIFICATION_DRAW: {
-			const bool hovered = editable && get_global_rect().has_point(get_global_mouse_position());
-			draw_style_box(get_theme_stylebox(hovered ? SNAME("hover") : CoreStringName(normal), SNAME("EditorResourcePicker")), Rect2(Point2(), get_size()));
+			draw_style_box(get_theme_stylebox(geometry_hovered ? SNAME("hover") : CoreStringName(normal), SNAME("EditorResourcePicker")), Rect2(Point2(), get_size()));
 		} break;
 
 		case NOTIFICATION_SORT_CHILDREN: {
@@ -1544,6 +1551,7 @@ EditorResourcePicker::EditorResourcePicker(bool p_hide_assign_button_controls) {
 		preview_rect->set_offset(SIDE_BOTTOM, -1);
 		preview_rect->set_offset(SIDE_RIGHT, -1);
 		preview_rect->set_texture_filter(TEXTURE_FILTER_NEAREST_WITH_MIPMAPS);
+		preview_rect->set_mouse_filter(MOUSE_FILTER_IGNORE);
 		assign_button->add_child(preview_rect);
 	}
 
@@ -1563,12 +1571,7 @@ EditorResourcePicker::EditorResourcePicker(bool p_hide_assign_button_controls) {
 	edit_button->connect(SceneStringName(gui_input), callable_mp(this, &EditorResourcePicker::_button_input));
 
 	add_theme_constant_override("separation", 0);
-	connect(SceneStringName(mouse_entered), callable_mp((CanvasItem *)this, &CanvasItem::queue_redraw));
-	connect(SceneStringName(mouse_exited), callable_mp((CanvasItem *)this, &CanvasItem::queue_redraw));
-	for (Button *button : { assign_button, make_unique_button, quick_load_button, edit_button }) {
-		button->connect(SceneStringName(mouse_entered), callable_mp((CanvasItem *)this, &CanvasItem::queue_redraw));
-		button->connect(SceneStringName(mouse_exited), callable_mp((CanvasItem *)this, &CanvasItem::queue_redraw));
-	}
+	set_process_internal(true);
 }
 
 // EditorScriptPicker
