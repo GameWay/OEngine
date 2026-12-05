@@ -63,6 +63,7 @@
 #include "scene/gui/check_box.h"
 #include "scene/gui/grid_container.h"
 #include "scene/gui/line_edit.h"
+#include "scene/gui/panel_container.h"
 #include "scene/gui/popup.h"
 #include "scene/gui/text_edit.h"
 #include "scene/gui/texture_button.h"
@@ -72,6 +73,7 @@
 #include "scene/resources/mesh.h"
 #include "scene/resources/sky.h"
 #include "scene/resources/style_box.h"
+#include "scene/resources/style_box_flat.h"
 #include "servers/audio/audio_server.h"
 #include "servers/display/display_server.h"
 
@@ -204,6 +206,9 @@ void EditorPropertyText::_notification(int p_what) {
 
 void EditorPropertyText::_set_read_only(bool p_read_only) {
 	text->set_editable(!p_read_only);
+	if (string_name_field) {
+		_update_theme();
+	}
 }
 
 void EditorPropertyText::_update_theme() {
@@ -222,23 +227,28 @@ void EditorPropertyText::_update_theme() {
 	text->add_theme_font_size_override(SceneStringName(font_size), font_size);
 
 	if (string_name_prefix) {
-		// The "&" takes the LineEdit's leading margin, so it starts where text starts in other fields.
-		// The gap between "&" and the value is then just the container's standard separation
-		// (derived from `interface/theme/base_spacing`).
-		const Side start = is_layout_rtl() ? SIDE_RIGHT : SIDE_LEFT;
-		const Side end = is_layout_rtl() ? SIDE_LEFT : SIDE_RIGHT;
-		const float text_margin = get_theme_stylebox(CoreStringName(normal), SNAME("LineEdit"))->get_content_margin(start);
-
-		Ref<StyleBoxEmpty> prefix_style;
-		prefix_style.instantiate();
-		prefix_style->set_content_margin(start, text_margin);
-		prefix_style->set_content_margin(end, 0);
-		string_name_prefix->add_theme_style_override(CoreStringName(normal), prefix_style);
-
+		string_name_prefix->add_theme_font_override(SceneStringName(font), font);
+		string_name_prefix->add_theme_font_size_override(SceneStringName(font_size), font_size);
+		string_name_prefix->add_theme_color_override(SceneStringName(font_color), get_theme_color(SNAME("label_color"), SNAME("EditorSpinSlider")) * Color(1, 1, 1, 0.5));
+		Ref<StyleBox> field_style = get_theme_stylebox(text->is_editable() ? CoreStringName(normal) : SNAME("read_only"), SNAME("LineEdit"));
+		Ref<StyleBoxFlat> field_flat = field_style;
+		Ref<StyleBoxFlat> focus_flat = get_theme_stylebox(SNAME("focus"), SNAME("LineEdit"));
+		if (text->has_focus() && field_flat.is_valid() && focus_flat.is_valid()) {
+			field_flat = field_flat->duplicate();
+			for (int side = 0; side < 4; side++) {
+				field_flat->set_border_width(Side(side), MAX(field_flat->get_border_width(Side(side)), focus_flat->get_border_width(Side(side))));
+			}
+			field_flat->set_border_color(focus_flat->get_border_color());
+			field_style = field_flat;
+		}
+		string_name_field->add_theme_style_override(SceneStringName(panel), field_style);
+		HBoxContainer *content = Object::cast_to<HBoxContainer>(text->get_parent());
+		content->add_theme_constant_override(SNAME("separation"), get_theme_constant(SNAME("label_value_separation"), SNAME("EditorSpinSlider")));
+		Ref<StyleBoxEmpty> empty_style;
+		empty_style.instantiate();
+		string_name_prefix->add_theme_style_override(CoreStringName(normal), empty_style);
 		for (const StringName &style_name : { CoreStringName(normal), SNAME("focus"), SNAME("read_only") }) {
-			Ref<StyleBox> style = get_theme_stylebox(style_name, SNAME("LineEdit"))->duplicate();
-			style->set_content_margin(start, 0);
-			text->add_theme_style_override(style_name, style);
+			text->add_theme_style_override(style_name, empty_style);
 		}
 	}
 }
@@ -293,12 +303,21 @@ void EditorPropertyText::update_property() {
 void EditorPropertyText::set_string_name(bool p_enabled) {
 	string_name = p_enabled;
 	if (p_enabled) {
+		HBoxContainer *outer = Object::cast_to<HBoxContainer>(text->get_parent());
+		outer->remove_child(text);
+		string_name_field = memnew(PanelContainer);
+		string_name_field->set_h_size_flags(SIZE_EXPAND_FILL);
+		outer->add_child(string_name_field);
+		HBoxContainer *content = memnew(HBoxContainer);
+		string_name_field->add_child(content);
 		Label *prefix = memnew(Label("&"));
 		prefix->set_tooltip_text("StringName");
 		prefix->set_mouse_filter(MOUSE_FILTER_STOP);
 		prefix->set_vertical_alignment(VERTICAL_ALIGNMENT_CENTER);
-		text->get_parent()->add_child(prefix);
-		text->get_parent()->move_child(prefix, 0);
+		content->add_child(prefix);
+		content->add_child(text);
+		text->connect(SceneStringName(focus_entered), callable_mp(this, &EditorPropertyText::_update_theme));
+		text->connect(SceneStringName(focus_exited), callable_mp(this, &EditorPropertyText::_update_theme));
 		string_name_prefix = prefix;
 		if (is_inside_tree()) {
 			_update_theme();
@@ -2710,6 +2729,7 @@ void EditorPropertyAABB::setup(const EditorPropertyRangeHint &p_range_hint) {
 }
 
 EditorPropertyAABB::EditorPropertyAABB() {
+	set_draw_background(false);
 	GridContainer *g = memnew(GridContainer);
 	g->set_columns(3);
 	add_child(g);
@@ -2719,7 +2739,7 @@ EditorPropertyAABB::EditorPropertyAABB() {
 		spin[i] = memnew(EditorSpinSlider);
 		spin[i]->set_label(desc[i]);
 		spin[i]->set_accessibility_name(desc[i]);
-		spin[i]->set_flat(true);
+		spin[i]->set_flat(false);
 
 		g->add_child(spin[i]);
 		spin[i]->set_h_size_flags(SIZE_EXPAND_FILL);

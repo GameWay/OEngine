@@ -41,6 +41,7 @@ class EditorLocaleDialog;
 class EditorResourcePicker;
 class EditorSpinSlider;
 class EditorVariantTypePopupMenu;
+class PanelContainer;
 class PopupPanel;
 class SceneTreeDialog;
 class TextEdit;
@@ -96,6 +97,7 @@ class EditorPropertyText : public EditorProperty {
 	GDCLASS(EditorPropertyText, EditorProperty);
 	LineEdit *text = nullptr;
 	Label *string_name_prefix = nullptr;
+	PanelContainer *string_name_field = nullptr;
 
 	bool monospaced = false;
 	bool updating = false;
