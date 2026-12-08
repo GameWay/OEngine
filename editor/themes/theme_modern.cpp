@@ -2070,6 +2070,9 @@ void ThemeModern::populate_editor_styles(const Ref<EditorTheme> &p_theme, Editor
 		p_theme->set_stylebox(SceneStringName(panel), "SceneImportSettingsDialog", p_config.window_complex_style);
 		p_theme->set_stylebox(SceneStringName(panel), "EditorAbout", p_config.window_complex_style);
 		p_theme->set_stylebox(SceneStringName(panel), "ThemeItemEditorDialog", p_config.window_complex_style);
+		// Search Everywhere uses the dock look: dark tab strip, foreground content panel.
+		p_theme->set_type_variation("GlobalSearchDialog", "AcceptDialog");
+		p_theme->set_stylebox(SceneStringName(panel), "GlobalSearchDialog", p_config.window_complex_style);
 
 		// Buttons in material previews.
 		{

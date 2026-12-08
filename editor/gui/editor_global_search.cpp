@@ -51,6 +51,7 @@
 #include "scene/gui/label.h"
 #include "scene/gui/line_edit.h"
 #include "scene/gui/option_button.h"
+#include "scene/gui/panel_container.h"
 #include "scene/gui/tab_bar.h"
 #include "scene/gui/text_edit.h"
 #include "scene/main/window.h"
@@ -538,6 +539,7 @@ EditorGlobalSearch::EditorGlobalSearch() {
 	set_process(false);
 	dialog = memnew(ConfirmationDialog);
 	dialog->set_name("GlobalSearchDialog");
+	dialog->set_theme_type_variation("GlobalSearchDialog");
 	dialog->set_title(TTR("Search Everywhere"));
 	dialog->set_ok_button_text(TTR("Open"));
 	dialog->set_hide_on_ok(false);
@@ -563,20 +565,27 @@ EditorGlobalSearch::EditorGlobalSearch() {
 	scope->add_item(TTR("Project"));
 	scope->add_item(TTR("Project + Addons"));
 	header->add_child(scope);
+	PanelContainer *content_panel = memnew(PanelContainer);
+	content_panel->set_name("SearchPanel");
+	content_panel->set_theme_type_variation("PanelForeground");
+	content_panel->set_v_size_flags(SIZE_EXPAND_FILL);
+	vbox->add_child(content_panel);
+	VBoxContainer *content = memnew(VBoxContainer);
+	content_panel->add_child(content);
 	query = memnew(LineEdit);
 	query->set_name("Query");
 	query->set_placeholder(TTR("Search files, symbols and entities..."));
 	query->set_clear_button_enabled(true);
-	vbox->add_child(query);
+	content->add_child(query);
 	results = memnew(ItemList);
 	results->set_name("Results");
 	results->set_v_size_flags(SIZE_EXPAND_FILL);
 	results->set_custom_minimum_size(Size2(0, 350) * EDSCALE);
 	results->set_text_overrun_behavior(TextServer::OVERRUN_TRIM_ELLIPSIS);
-	vbox->add_child(results);
+	content->add_child(results);
 	status = memnew(Label);
 	status->set_name("Status");
-	vbox->add_child(status);
+	content->add_child(status);
 	tabs->connect("tab_changed", callable_mp(this, &EditorGlobalSearch::_filter_changed).unbind(1));
 	scope->connect("item_selected", callable_mp(this, &EditorGlobalSearch::_filter_changed).unbind(1));
 	query->connect("text_changed", callable_mp(this, &EditorGlobalSearch::_filter_changed).unbind(1));

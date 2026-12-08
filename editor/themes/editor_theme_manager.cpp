@@ -372,14 +372,17 @@ Ref<EditorTheme> EditorThemeManager::_create_base_theme(const Ref<EditorTheme> &
 	// Settings windows sit on a plain dialog surface. Give their top-level tabs
 	// the same quiet, filled treatment as the editor's other tab strips.
 	theme->set_type_variation("SettingsTabContainer", "TabContainer");
+	theme->set_type_variation("SettingsTabBar", "TabBar");
 	for (const char *state : { "tab_selected", "tab_selected_hovered", "tab_unselected", "tab_hovered", "tab_disabled" }) {
 		Ref<StyleBoxFlat> style = theme->get_stylebox(state, SNAME("TabContainer"))->duplicate();
 		style->set_border_width_all(0);
 		style->set_shadow_size(0);
 		style->set_corner_radius_all(EDSCALE_RND(config.corner_radius));
 		theme->set_stylebox(state, "SettingsTabContainer", style);
+		theme->set_stylebox(state, "SettingsTabBar", style);
 	}
 	theme->set_constant("tab_separation", "SettingsTabContainer", config.separation_margin);
+	theme->set_constant("tab_separation", "SettingsTabBar", config.separation_margin);
 	theme->set_constant("margin_bottom", "EditorSceneTabs", 0);
 
 	_populate_text_editor_styles(theme, config);

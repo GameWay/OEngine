@@ -740,6 +740,9 @@ InspectorDock::InspectorDock(EditorData &p_editor_data) {
 
 	VBoxContainer *main_vb = memnew(VBoxContainer);
 	add_child(main_vb);
+	// Keep the inspector's viewport bounded by the dock. Its contents can grow
+	// arbitrarily tall when resources contain nested arrays or dictionaries.
+	main_vb->set_anchors_and_offsets_preset(Control::PRESET_FULL_RECT);
 
 	editor_data = &p_editor_data;
 
