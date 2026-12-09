@@ -537,12 +537,14 @@ void AudioServer::_delete_stream_playback_list_node(AudioStreamPlaybackListNode 
 	}
 
 	// Remove the playback from the list, registering a destructor to be run on the main thread.
-	playback_list.erase(p_playback_node, [](AudioStreamPlaybackListNode *p) {
-		delete p->prev_bus_details;
-		delete p->bus_details.load();
-		p->stream_playback.unref();
-		delete p;
-	});
+	playback_list.erase(p_playback_node, &AudioServer::_free_stream_playback_list_node);
+}
+
+void AudioServer::_free_stream_playback_list_node(AudioStreamPlaybackListNode *p_playback_node) {
+	delete p_playback_node->prev_bus_details;
+	delete p_playback_node->bus_details.load();
+	p_playback_node->stream_playback.unref();
+	delete p_playback_node;
 }
 
 bool AudioServer::thread_has_channel_mix_buffer(int p_bus, int p_buffer) const {
@@ -1483,6 +1485,31 @@ void AudioServer::finish() {
 	for (int i = 0; i < AudioDriverManager::get_driver_count(); i++) {
 		AudioDriverManager::get_driver(i)->finish();
 	}
+
+	// All drivers are finished, so the mix step can no longer run concurrently (threaded drivers have joined
+	// their threads, non-threaded ones are only driven from the main thread). Release the playbacks that are
+	// still in the list, otherwise their streams and resources are leaked at exit.
+	for (AudioStreamPlaybackListNode *playback : playback_list) {
+		if (playback->removed_from_playback_list.set_if_clear()) {
+			playback_list.erase(playback, &AudioServer::_free_stream_playback_list_node);
+		}
+	}
+	playback_stream_count.set(0);
+	// The iterator above is gone, so the deferred destructors run right away.
+	if (!playback_list.maybe_cleanup()) {
+		ERR_PRINT("AudioServer playback list has active iterators at finish, playbacks will be leaked.");
+	}
+
+	for (AudioStreamPlaybackBusDetails *bus_details : bus_details_graveyard_frame_old) {
+		bus_details_graveyard_frame_old.erase(bus_details, [](AudioStreamPlaybackBusDetails *d) { delete d; });
+	}
+	for (AudioStreamPlaybackBusDetails *bus_details : bus_details_graveyard) {
+		bus_details_graveyard.erase(bus_details, [](AudioStreamPlaybackBusDetails *d) { delete d; });
+	}
+	bus_details_graveyard_frame_old.maybe_cleanup();
+	bus_details_graveyard.maybe_cleanup();
+
+	sample_playback_list.clear();
 
 	for (int i = 0; i < buses.size(); i++) {
 		memdelete(buses[i]);
