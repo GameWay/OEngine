@@ -3396,6 +3396,9 @@ int Tree::propagate_mouse_event(const Point2i &p_pos, int x_ofs, int y_ofs, cons
 			} break;
 			case TreeItem::CELL_MODE_CHECK: {
 				bring_up_editor = false; // Checkboxes are not edited with editor.
+				if (p_button == MouseButton::RIGHT) {
+					break;
+				}
 				if (force_edit_checkbox_only_on_checkbox) {
 					if (x < theme_cache.checked->get_width()) {
 						p_item->set_checked(col, !c.checked);
