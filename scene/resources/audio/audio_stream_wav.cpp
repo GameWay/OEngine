@@ -74,7 +74,7 @@ int AudioStreamPlaybackWAV::get_loop_count() const {
 }
 
 double AudioStreamPlaybackWAV::get_playback_position() const {
-	return double(offset) / base->mix_rate;
+	return double(offset) / base->get_playback_mix_rate();
 }
 
 void AudioStreamPlaybackWAV::seek(double p_time) {
@@ -86,10 +86,10 @@ void AudioStreamPlaybackWAV::seek(double p_time) {
 	if (p_time < 0) {
 		p_time = 0;
 	} else if (p_time >= max) {
-		p_time = max - 0.001;
+		p_time = MAX(0.0, max - 0.001);
 	}
 
-	offset = int64_t(p_time * base->mix_rate);
+	offset = int64_t(p_time * base->get_playback_mix_rate());
 }
 
 template <typename Depth, bool is_stereo, bool is_ima_adpcm, bool is_qoa>
@@ -386,6 +386,11 @@ int AudioStreamPlaybackWAV::_mix_internal(AudioFrame *p_buffer, int p_frames) {
 			} break;
 		}
 
+		if (base->volume_scale != 1.0f) {
+			for (int i = 0; i < target; i++) {
+				dst_buff[i] *= base->volume_scale;
+			}
+		}
 		dst_buff += target;
 	}
 
@@ -402,7 +407,7 @@ int AudioStreamPlaybackWAV::_mix_internal(AudioFrame *p_buffer, int p_frames) {
 }
 
 float AudioStreamPlaybackWAV::get_stream_sampling_rate() {
-	return base->mix_rate;
+	return base->get_playback_mix_rate();
 }
 
 void AudioStreamPlaybackWAV::tag_used_streams() {
@@ -471,6 +476,24 @@ int AudioStreamWAV::get_mix_rate() const {
 	return mix_rate;
 }
 
+void AudioStreamWAV::set_volume_scale(float p_scale) {
+	ERR_FAIL_COND(!Math::is_finite(p_scale) || p_scale < 0.0f);
+	volume_scale = p_scale;
+}
+
+float AudioStreamWAV::get_volume_scale() const {
+	return volume_scale;
+}
+
+void AudioStreamWAV::set_pitch_scale(float p_scale) {
+	ERR_FAIL_COND(!Math::is_finite(p_scale) || p_scale < 0.01f || p_scale > 4.0f);
+	pitch_scale = p_scale;
+}
+
+float AudioStreamWAV::get_pitch_scale() const {
+	return pitch_scale;
+}
+
 void AudioStreamWAV::set_stereo(bool p_enable) {
 	stereo = p_enable;
 }
@@ -510,7 +533,7 @@ double AudioStreamWAV::get_length() const {
 		len /= 2;
 	}
 
-	return double(len) / mix_rate;
+	return double(len) / get_playback_mix_rate();
 }
 
 bool AudioStreamWAV::is_monophonic() const {
@@ -649,7 +672,7 @@ Ref<AudioSample> AudioStreamWAV::generate_sample() const {
 	}
 	sample->loop_begin = loop_begin;
 	sample->loop_end = loop_end;
-	sample->sample_rate = mix_rate;
+	sample->sample_rate = get_playback_mix_rate();
 	return sample;
 }
 
@@ -1170,6 +1193,8 @@ Ref<AudioStreamWAV> AudioStreamWAV::load_from_buffer(const Vector<uint8_t> &p_st
 	sample->set_data(dst_data);
 	sample->set_format(dst_format);
 	sample->set_mix_rate(rate);
+	sample->set_volume_scale(p_options.get("playback/volume_scale", 1.0));
+	sample->set_pitch_scale(p_options.get("playback/pitch_scale", 1.0));
 	sample->set_loop_mode(loop_mode);
 	sample->set_loop_begin(loop_begin);
 	sample->set_loop_end(loop_end);
@@ -1248,6 +1273,11 @@ void AudioStreamWAV::_bind_methods() {
 	ClassDB::bind_method(D_METHOD("set_loop_end", "loop_end"), &AudioStreamWAV::set_loop_end);
 	ClassDB::bind_method(D_METHOD("get_loop_end"), &AudioStreamWAV::get_loop_end);
 
+	ClassDB::bind_method(D_METHOD("set_volume_scale", "scale"), &AudioStreamWAV::set_volume_scale);
+	ClassDB::bind_method(D_METHOD("get_volume_scale"), &AudioStreamWAV::get_volume_scale);
+	ClassDB::bind_method(D_METHOD("set_pitch_scale", "scale"), &AudioStreamWAV::set_pitch_scale);
+	ClassDB::bind_method(D_METHOD("get_pitch_scale"), &AudioStreamWAV::get_pitch_scale);
+
 	ClassDB::bind_method(D_METHOD("set_mix_rate", "mix_rate"), &AudioStreamWAV::set_mix_rate);
 	ClassDB::bind_method(D_METHOD("get_mix_rate"), &AudioStreamWAV::get_mix_rate);
 
@@ -1264,6 +1294,8 @@ void AudioStreamWAV::_bind_methods() {
 	ADD_PROPERTY(PropertyInfo(Variant::INT, "loop_mode", PROPERTY_HINT_ENUM, "Disabled,Forward,Ping-Pong,Backward"), "set_loop_mode", "get_loop_mode");
 	ADD_PROPERTY(PropertyInfo(Variant::INT, "loop_begin"), "set_loop_begin", "get_loop_begin");
 	ADD_PROPERTY(PropertyInfo(Variant::INT, "loop_end"), "set_loop_end", "get_loop_end");
+	ADD_PROPERTY(PropertyInfo(Variant::FLOAT, "volume_scale", PROPERTY_HINT_RANGE, "0,4,0.01,or_greater"), "set_volume_scale", "get_volume_scale");
+	ADD_PROPERTY(PropertyInfo(Variant::FLOAT, "pitch_scale", PROPERTY_HINT_RANGE, "0.01,4,0.01"), "set_pitch_scale", "get_pitch_scale");
 	ADD_PROPERTY(PropertyInfo(Variant::INT, "mix_rate"), "set_mix_rate", "get_mix_rate");
 	ADD_PROPERTY(PropertyInfo(Variant::BOOL, "stereo"), "set_stereo", "is_stereo");
 	ADD_PROPERTY(PropertyInfo(Variant::DICTIONARY, "tags", PROPERTY_HINT_NONE, "", PROPERTY_USAGE_NO_EDITOR), "set_tags", "get_tags");

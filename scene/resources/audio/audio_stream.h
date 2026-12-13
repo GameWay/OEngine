@@ -66,7 +66,7 @@ public:
 	Ref<AudioStream> stream;
 	Vector<AudioFrame> data;
 	int num_channels = 1;
-	int sample_rate = 44100;
+	float sample_rate = 44100.0f;
 	LoopMode loop_mode = LOOP_DISABLED;
 	int loop_begin = 0;
 	int loop_end = 0;

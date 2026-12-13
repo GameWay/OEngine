@@ -52,5 +52,11 @@
 		<member name="force/mono" type="bool" setter="" getter="" default="false">
 			If [code]true[/code], forces the imported audio to be mono if the source file is stereo. This decreases the file size by 50% by merging the two channels into one.
 		</member>
+		<member name="playback/pitch_scale" type="float" setter="" getter="" default="1.0">
+			Multiplier for the WAV playback rate. A value of [code]2.0[/code] doubles playback speed and raises pitch by one octave.
+		</member>
+		<member name="playback/volume_scale" type="float" setter="" getter="" default="1.0">
+			Linear volume multiplier applied during playback. A value of [code]0.0[/code] mutes the sound.
+		</member>
 	</members>
 </class>

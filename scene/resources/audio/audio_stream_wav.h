@@ -120,6 +120,10 @@ private:
 	int64_t loop_begin = 0;
 	int64_t loop_end = 0;
 	uint32_t mix_rate = 44100;
+	float volume_scale = 1.0f;
+	float pitch_scale = 1.0f;
+
+	float get_playback_mix_rate() const { return mix_rate * pitch_scale; }
 	TightLocalVector<uint8_t, uint64_t> data;
 
 	Dictionary tags;
@@ -145,6 +149,12 @@ public:
 
 	void set_mix_rate(int p_hz);
 	int get_mix_rate() const;
+
+	void set_volume_scale(float p_scale);
+	float get_volume_scale() const;
+
+	void set_pitch_scale(float p_scale);
+	float get_pitch_scale() const;
 
 	void set_stereo(bool p_enable);
 	bool is_stereo() const;
