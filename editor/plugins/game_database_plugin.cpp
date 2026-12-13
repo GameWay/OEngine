@@ -176,7 +176,7 @@ GameDatabase::GameDatabase() {
 	set_name("GameDatabase");
 	set_title(TTR("Game Database"));
 	set_layout_key("GameDatabase");
-	set_icon_name("ClassList");
+	set_icon_name("FileList");
 	set_available_layouts(DOCK_LAYOUT_MAIN_SCREEN | DOCK_LAYOUT_FLOATING);
 	set_default_slot(DOCK_SLOT_MAIN_SCREEN);
 
