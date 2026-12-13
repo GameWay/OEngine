@@ -1,4 +1,4 @@
-## Header shared by the Changes and Branches panels: a branch switcher, upstream + ahead/behind, and compact Fetch / Pull / Push (with their option menus) over an OperationBar for progress.
+## Header shared by the Changes and Branches panels, with branch status and operation progress on the same row.
 @tool
 extends VBoxContainer
 
@@ -27,7 +27,9 @@ var _own_operation_bar: HBoxContainer
 
 var _repo: RefCounted
 var _branch_button: MenuButton
+var _status_row: HBoxContainer
 var _upstream_label: Label
+var _detached := false
 var _sync_button: Button
 var _fetch_button: Button
 var _pull_button: Button
@@ -59,13 +61,17 @@ func _init() -> void:
 	_branch_button.get_popup().id_pressed.connect(_on_branch_menu_id_pressed)
 	row.add_child(_branch_button)
 
+	_status_row = HBoxContainer.new()
+	_status_row.size_flags_horizontal = SIZE_EXPAND_FILL
+	row.add_child(_status_row)
+
 	_upstream_label = Label.new()
 	_upstream_label.size_flags_horizontal = SIZE_EXPAND_FILL
 	_upstream_label.clip_text = true
 	_upstream_label.text_overrun_behavior = TextServer.OVERRUN_TRIM_ELLIPSIS
 	_upstream_label.modulate.a = 0.7
 	_upstream_label.mouse_filter = Control.MOUSE_FILTER_PASS
-	row.add_child(_upstream_label)
+	_status_row.add_child(_upstream_label)
 
 	_sync_button = _button(row, "Sync", "", _on_sync_pressed)
 	_fetch_button = _button(row, "Fetch", "Fetch — downloads new commits, branches and tags from every remote.
@@ -102,7 +108,9 @@ Local only: nothing is downloaded or sent (Fetch does that).", func() -> void: c
 
 	operation_bar = OperationBar.new()
 	_own_operation_bar = operation_bar
-	add_child(operation_bar)
+	operation_bar.size_flags_horizontal = SIZE_EXPAND_FILL
+	operation_bar.size_flags_stretch_ratio = 3.0
+	_status_row.add_child(operation_bar)
 
 
 func _notification(what: int) -> void:
@@ -149,8 +157,13 @@ func _menu_button(row: HBoxContainer, tooltip: String) -> MenuButton:
 
 
 func set_repo(repo: RefCounted) -> void:
+	if _repo != null:
+		_repo.busy_changed.disconnect(_update_button_states)
 	_repo = repo
+	if _repo != null:
+		_repo.busy_changed.connect(_update_button_states)
 	refresh()
+	_update_button_states()
 
 
 ## "fetch", "pull" or "push" as if its button was clicked (command palette, shortcuts); nothing while the button is disabled.
@@ -166,7 +179,7 @@ func set_toolbar_mode(on: bool) -> void:
 	_full_width = 0.0 # measured with the other set of buttons
 	_branch_button.visible = not on
 	_icons_only = on
-	row.move_child(_upstream_label, row.get_child_count() - 1 if on else 1)
+	row.move_child(_status_row, row.get_child_count() - 1 if on else 1)
 	refresh()
 
 
@@ -187,6 +200,7 @@ func refresh() -> void:
 		return
 	var s: Dictionary = _repo.get_sync_status()
 	var detached: bool = s["branch"].is_empty()
+	_detached = detached
 	_branch_button.text = ("⎇ " + s["branch"]) if not detached else "⎇ detached HEAD"
 	_branch_button.icon_alignment = HORIZONTAL_ALIGNMENT_RIGHT
 
@@ -217,11 +231,21 @@ The ⋮ next to it picks merge, rebase or fast-forward." % [s["branch"], " (%d n
 		_sync_button.tooltip_text = "Sync — publishes %s: pushes it and tracks the new remote branch." % s["branch"]
 	elif s["ahead"] > 0 or s["behind"] > 0:
 		_sync_button.tooltip_text += "\n%d to pull, %d to push" % [s["behind"], s["ahead"]]
-	for control in [_sync_button, _pull_button, _pull_menu, _push_button, _push_menu]:
-		control.disabled = detached
+	_update_button_states()
 	_apply_compact()
 	if detached:
 		_push_button.tooltip_text = "HEAD is detached — checkout a branch to push"
+
+
+func _update_button_states() -> void:
+	var busy: bool = _repo == null or _repo.is_busy()
+	for button: Button in [_branch_button, _fetch_button, _refresh_button]:
+		button.disabled = busy
+	for button: Button in [_sync_button, _pull_button, _pull_menu, _push_button, _push_menu]:
+		button.disabled = busy or _detached
+	if busy:
+		for menu: MenuButton in [_branch_button, _pull_menu, _push_menu]:
+			menu.get_popup().hide()
 
 
 func _on_resized() -> void:
@@ -271,6 +295,10 @@ func _apply_compact() -> void:
 	_branch_button.size_flags_horizontal = SIZE_EXPAND_FILL if _compact else SIZE_FILL
 	_branch_button.tooltip_text = _upstream_label.tooltip_text + "\nClick to switch branches" if _compact else "Current branch — click to switch"
 	_upstream_label.visible = not _compact or not _branch_button.visible # the toolbar's only branch name
+	var font := _upstream_label.get_theme_font(&"font")
+	var font_size := _upstream_label.get_theme_font_size(&"font_size")
+	var upstream_width := font.get_string_size(_upstream_label.text, HORIZONTAL_ALIGNMENT_LEFT, -1, font_size).x
+	_upstream_label.custom_maximum_size.x = ceilf(upstream_width)
 	_refresh_button.visible = not _compact or _icons_only
 	var no_labels := _compact or _icons_only
 	# With its icon, Sync needs no glyph; Pull/Push keep only their commit counts below.

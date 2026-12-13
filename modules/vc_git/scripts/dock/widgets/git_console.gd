@@ -239,16 +239,18 @@ func _run() -> void:
 	var changes_tree := index != -1 and TREE_CHANGING.has(args[index]) and not (args[index] == "stash" and args.size() > index + 1 and args[index + 1] in ["list", "show"])
 	if changes_tree and not await SaveGuard.ensure_saved(self, "Run git " + args[index]):
 		return
+	if _repo.is_busy():
+		return
 	_history.append(line)
 	_history_index = _history.size()
 	_input.text = ""
 	_input.editable = false
 	_run_button.disabled = true
 	var job := GitCli.start(_repo.get_repo_root(), args)
-	_repo.current_job = job
+	_repo.set_current_job(job)
 	await job.finished
 	if _repo.current_job == job:
-		_repo.current_job = null
+		_repo.set_current_job(null)
 	_input.editable = true
 	_run_button.disabled = false
 	_input.grab_focus()

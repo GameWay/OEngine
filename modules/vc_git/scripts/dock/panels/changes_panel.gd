@@ -329,7 +329,11 @@ func _exit_tree() -> void:
 
 
 func set_repo(repo: RefCounted) -> void:
+	if _repo != null:
+		_repo.busy_changed.disconnect(_update_file_rows_input)
 	_repo = repo
+	_repo.busy_changed.connect(_update_file_rows_input)
+	_update_file_rows_input()
 	_sync_bar.set_repo(repo)
 	_op_banner.repo = repo
 	_message_history.repo = repo
@@ -338,6 +342,20 @@ func set_repo(repo: RefCounted) -> void:
 	_sync_staging_to_active_changelist()
 	refresh()
 	RepoWatcher.watch(self, _on_polled)
+
+
+func _update_file_rows_input() -> void:
+	var busy: bool = _repo.is_busy()
+	_tree.mouse_behavior_recursive = Control.MOUSE_BEHAVIOR_DISABLED if busy else Control.MOUSE_BEHAVIOR_INHERITED
+	_tree.focus_behavior_recursive = Control.FOCUS_BEHAVIOR_DISABLED if busy else Control.FOCUS_BEHAVIOR_INHERITED
+	_tree.modulate.a = 0.5 if busy else 1.0
+	if busy:
+		_tree.release_focus()
+		_move_to_menu.hide()
+		_context_menu.hide()
+		if _tree.drop_mode_flags != Tree.DROP_MODE_DISABLED:
+			_tree.get_viewport().gui_cancel_drag()
+			_tree.drop_mode_flags = Tree.DROP_MODE_DISABLED
 
 
 ## Hands the branch/Fetch/Pull/Push header to the combined dock, which shows it above every view.
@@ -907,7 +925,7 @@ func _after_row_click(item: TreeItem, double_click: bool) -> void:
 	var checked := item.is_checked(CHECKBOX_COLUMN)
 	var collapsed := item.collapsed
 	(func() -> void:
-		if not is_instance_valid(item) or item.is_checked(CHECKBOX_COLUMN) != checked or item.collapsed != collapsed:
+		if _repo.is_busy() or not is_instance_valid(item) or item.is_checked(CHECKBOX_COLUMN) != checked or item.collapsed != collapsed:
 			return
 		if opens:
 			_on_changes_tree_item_activated()

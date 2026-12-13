@@ -570,6 +570,7 @@ func checkout_remote_branch(remote_branch: String) -> Dictionary:
 
 ## Relays the running job's progress line ("Receiving objects:  45% (9/20)") for OperationBar.
 signal job_progress(text: String)
+signal busy_changed
 
 ## The background job currently running for this repo (fetch/pull/push...), or null. See cancel_current().
 var current_job: RefCounted = null
@@ -587,6 +588,14 @@ func is_busy() -> bool:
 	return current_job != null and not _current_job_is_auto
 
 
+func set_current_job(job: RefCounted, auto := false) -> void:
+	var was_busy := is_busy()
+	current_job = job
+	_current_job_is_auto = auto
+	if is_busy() != was_busy:
+		busy_changed.emit()
+
+
 ## Runs git on a worker thread (see GitCli.start()). Coroutine — callers must await it. {"ok", "error", "output", "cancelled"}.
 func _run_async(args: Array, auto := false) -> Dictionary:
 	if current_job != null and _current_job_is_auto:
@@ -595,12 +604,10 @@ func _run_async(args: Array, auto := false) -> Dictionary:
 		await running.finished
 	var job := GitCli.start(_repo_root, args)
 	job.progress.connect(job_progress.emit)
-	current_job = job
-	_current_job_is_auto = auto
+	set_current_job(job, auto)
 	var r: Dictionary = await job.finished
 	if current_job == job:
-		current_job = null
-		_current_job_is_auto = false
+		set_current_job(null)
 	var text: String = String(r["text"]).strip_edges()
 	return {
 		"ok": r["exit_code"] == 0,
