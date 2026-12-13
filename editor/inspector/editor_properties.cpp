@@ -3561,6 +3561,7 @@ EditorPropertyNodePath::EditorPropertyNodePath() {
 	hbc->add_child(assign);
 
 	menu_button = memnew(Button);
+	menu_button->set_flat(true);
 	menu_button->set_button_mask(MouseButtonMask::LEFT | MouseButtonMask::RIGHT);
 	menu_button->connect(SceneStringName(pressed), callable_mp(this, &EditorPropertyNodePath::_popup_menu).bind(Vector2i(-1, -1)));
 	hbc->add_child(menu_button);

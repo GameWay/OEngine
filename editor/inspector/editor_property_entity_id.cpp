@@ -203,6 +203,7 @@ EditorPropertyEntityID::EditorPropertyEntityID(const String &p_category) {
 	row->add_child(value);
 	add_focusable(value);
 	menu_button = memnew(Button);
+	menu_button->set_flat(true);
 	menu_button->set_name("EntityMenuButton");
 	menu_button->set_tooltip_text(TTR("Entity reference options."));
 	menu_button->connect(SceneStringName(pressed), callable_mp(this, &EditorPropertyEntityID::_open_menu));
