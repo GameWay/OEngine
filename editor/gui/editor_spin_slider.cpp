@@ -61,8 +61,9 @@ String EditorSpinSlider::get_tooltip(const Point2 &p_pos) const {
 
 Size2 EditorSpinSlider::get_minimum_size() const {
 	Size2 ms = theme_cache.normal->get_minimum_size();
-	Ref<Texture2D> updown = read_only ? theme_cache.updown_disabled_icon : theme_cache.updown_icon;
-	ms.width += updown->get_width();
+	if (!read_only) {
+		ms.width += theme_cache.updown_icon->get_width();
+	}
 
 	ms.height += theme_cache.font->get_height(theme_cache.font_size);
 	ms.height = MAX(ms.height, theme_cache.inspector_property_height);
@@ -378,7 +379,7 @@ void EditorSpinSlider::_draw_spin_slider() {
 
 	int vofs = (size.height - font->get_height(font_size)) / 2 + font->get_ascent(font_size);
 
-	Color fc = read_only ? theme_cache.font_uneditable_color : theme_cache.font_color;
+	Color fc = read_only ? theme_cache.font_disabled_color : theme_cache.font_color;
 	Color lc = read_only ? theme_cache.read_only_label_color : theme_cache.label_color;
 
 	if (flat && !label.is_empty()) {
@@ -425,9 +426,14 @@ void EditorSpinSlider::_draw_spin_slider() {
 	}
 	TS->free_rid(num_rid);
 
+	if (read_only) {
+		grabber->hide();
+		return;
+	}
+
 	if (control_state != CONTROL_STATE_HIDE) {
 		if (editing_integer && control_state == CONTROL_STATE_DEFAULT) {
-			Ref<Texture2D> updown2 = read_only ? theme_cache.updown_disabled_icon : theme_cache.updown_icon;
+			Ref<Texture2D> updown2 = theme_cache.updown_icon;
 			int updown_vofs = (size.height - updown2->get_height()) / 2;
 			if (rtl) {
 				updown_offset = sb->get_margin(SIDE_LEFT);
@@ -468,7 +474,7 @@ void EditorSpinSlider::_draw_spin_slider() {
 
 			grabbing_spinner_mouse_pos = get_global_position() + grabber_rect.get_center();
 
-			bool display_grabber = !read_only && (grabbing_grabber || mouse_over_spin || mouse_over_grabber) && !grabbing_spinner && !(value_input && value_input->is_visible());
+			bool display_grabber = (grabbing_grabber || mouse_over_spin || mouse_over_grabber) && !grabbing_spinner && !(value_input && value_input->is_visible());
 			if (grabber->is_visible() != display_grabber) {
 				grabber->set_visible(display_grabber);
 			}
@@ -712,6 +718,7 @@ void EditorSpinSlider::set_read_only(bool p_enable) {
 		value_input->release_focus();
 	}
 
+	update_minimum_size();
 	queue_redraw();
 }
 
@@ -806,7 +813,7 @@ void EditorSpinSlider::_bind_methods() {
 	BIND_THEME_ITEM(Theme::DATA_TYPE_CONSTANT, EditorSpinSlider, label_value_separation);
 
 	BIND_THEME_ITEM_EXT(Theme::DATA_TYPE_COLOR, EditorSpinSlider, font_color, "font_color", "LineEdit");
-	BIND_THEME_ITEM_EXT(Theme::DATA_TYPE_COLOR, EditorSpinSlider, font_uneditable_color, "font_uneditable_color", "LineEdit");
+	BIND_THEME_ITEM_EXT(Theme::DATA_TYPE_COLOR, EditorSpinSlider, font_disabled_color, "font_disabled_color", "Button");
 	BIND_THEME_ITEM(Theme::DATA_TYPE_COLOR, EditorSpinSlider, label_color);
 	BIND_THEME_ITEM(Theme::DATA_TYPE_COLOR, EditorSpinSlider, read_only_label_color);
 
@@ -819,7 +826,6 @@ void EditorSpinSlider::_bind_methods() {
 	BIND_THEME_ITEM(Theme::DATA_TYPE_STYLEBOX, EditorSpinSlider, label_bg);
 
 	BIND_THEME_ITEM_CUSTOM(Theme::DATA_TYPE_ICON, EditorSpinSlider, updown_icon, "updown");
-	BIND_THEME_ITEM_CUSTOM(Theme::DATA_TYPE_ICON, EditorSpinSlider, updown_disabled_icon, "updown_disabled");
 	BIND_THEME_ITEM_EXT(Theme::DATA_TYPE_ICON, EditorSpinSlider, grabber_highlight, "grabber_highlight", "HSlider");
 	BIND_THEME_ITEM_EXT(Theme::DATA_TYPE_ICON, EditorSpinSlider, grabber, "grabber", "HSlider");
 }

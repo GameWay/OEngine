@@ -5040,8 +5040,7 @@ void EditorInspector::update_tree() {
 			continue;
 		}
 
-		if (p.name == "script" && (hide_script || bool(object->call(SNAME("_hide_script_from_inspector"))))) {
-			// Hide script variables from inspector if required.
+		if (p.name == "script" && (hide_script || ((all_read_only || read_only) && Object::cast_to<Resource>(object)) || bool(object->call(SNAME("_hide_script_from_inspector"))))) {
 			continue;
 		}
 
@@ -5824,7 +5823,7 @@ void EditorInspector::update_tree() {
 		}
 	}
 
-	if (!hide_metadata && !object->call(SNAME("_hide_metadata_from_inspector"))) {
+	if (!read_only && !all_read_only && !hide_metadata && !object->call(SNAME("_hide_metadata_from_inspector"))) {
 		// Add 4px of spacing between the "Add Metadata" button and the content above it.
 		Control *spacer = memnew(Control);
 		spacer->set_custom_minimum_size(Size2(0, 4) * EDSCALE);
@@ -5833,9 +5832,6 @@ void EditorInspector::update_tree() {
 		Button *add_md = memnew(EditorInspectorActionButton(TTRC("Add Metadata"), SNAME("Add")));
 		add_md->connect(SceneStringName(pressed), callable_mp(this, &EditorInspector::_show_add_meta_dialog));
 		main_vbox->add_child(add_md);
-		if (all_read_only) {
-			add_md->set_disabled(true);
-		}
 	}
 
 	// Get the lists of to add at the end.

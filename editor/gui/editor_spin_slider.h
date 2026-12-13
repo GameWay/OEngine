@@ -103,7 +103,7 @@ private:
 		int label_value_separation = 0;
 
 		Color font_color;
-		Color font_uneditable_color;
+		Color font_disabled_color;
 		Color label_color;
 		Color read_only_label_color;
 
@@ -116,7 +116,6 @@ private:
 		Ref<StyleBox> label_bg;
 
 		Ref<Texture2D> updown_icon;
-		Ref<Texture2D> updown_disabled_icon;
 		Ref<Texture2D> grabber_highlight;
 		Ref<Texture2D> grabber;
 	} theme_cache;
