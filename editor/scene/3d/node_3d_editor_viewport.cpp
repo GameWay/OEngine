@@ -442,6 +442,11 @@ void ViewportRotationControl::_process_drag(Ref<InputEventWithModifiers> p_event
 void ViewportRotationControl::gui_input(const Ref<InputEvent> &p_event) {
 	ERR_FAIL_COND(p_event.is_null());
 
+	if (viewport->_handle_game_view_shortcut(p_event)) {
+		accept_event();
+		return;
+	}
+
 	// Key events
 	const Ref<InputEventKey> k = p_event;
 
@@ -531,7 +536,7 @@ void Node3DEditorViewport::_update_navigation_controls_visibility() {
 	bool show_viewport_rotation_gizmo = EDITOR_GET("editors/3d/navigation/show_viewport_rotation_gizmo") && (!previewing_cinema && !previewing_camera);
 	rotation_control->set_visible(show_viewport_rotation_gizmo);
 
-	bool show_viewport_navigation_gizmo = EDITOR_GET("editors/3d/navigation/show_viewport_navigation_gizmo") && (!previewing_cinema && !previewing_camera);
+	bool show_viewport_navigation_gizmo = !game_view_enabled && EDITOR_GET("editors/3d/navigation/show_viewport_navigation_gizmo") && (!previewing_cinema && !previewing_camera);
 	position_control->set_visible(show_viewport_navigation_gizmo);
 	look_control->set_visible(show_viewport_navigation_gizmo);
 }
@@ -1515,6 +1520,10 @@ static Key _get_key_modifier(Ref<InputEventWithModifiers> e) {
 }
 
 bool Node3DEditorViewport::_transform_gizmo_select(const Vector2 &p_screenpos, bool p_highlight_only) {
+	if (game_view_enabled) {
+		return false;
+	}
+
 	if (!spatial_editor->is_gizmo_visible()) {
 		return false;
 	}
@@ -2092,6 +2101,11 @@ void Node3DEditorViewport::_sinput(const Ref<InputEvent> &p_event) {
 		return;
 	}
 
+	if (_handle_game_view_shortcut(p_event)) {
+		surface->accept_event();
+		return;
+	}
+
 	if (k.is_valid()) {
 		Ref<InputEventKey> k_no_shift = k->duplicate();
 		k_no_shift->set_shift_pressed(false);
@@ -2389,7 +2403,7 @@ void Node3DEditorViewport::_sinput(const Ref<InputEvent> &p_event) {
 					_edit.mode = TRANSFORM_NONE;
 					_edit.original = spatial_editor->get_gizmo_transform(); // To prevent to break when flipping with scale.
 
-					bool can_select_gizmos = spatial_editor->get_single_selected_node();
+					bool can_select_gizmos = !game_view_enabled && spatial_editor->get_single_selected_node();
 
 					{
 						int idx = view_display_menu->get_popup()->get_item_index(VIEW_GIZMOS);
@@ -3316,6 +3330,9 @@ void Node3DEditorViewport::_notification(int p_what) {
 
 		case NOTIFICATION_VISIBILITY_CHANGED: {
 			bool vp_visible = is_visible_in_tree();
+			if (game_view_enabled && !is_visible()) {
+				spatial_editor->toggle_game_view(this);
+			}
 
 			set_process(vp_visible);
 			set_physics_process(vp_visible);
@@ -3744,7 +3761,7 @@ void Node3DEditorViewport::_notification(int p_what) {
 				}
 			}
 
-			bool show_info = view_display_menu->get_popup()->is_item_checked(view_display_menu->get_popup()->get_item_index(VIEW_INFORMATION));
+			bool show_info = !game_view_enabled && view_display_menu->get_popup()->is_item_checked(view_display_menu->get_popup()->get_item_index(VIEW_INFORMATION));
 			if (show_info != info_panel->is_visible()) {
 				info_panel->set_visible(show_info);
 			}
@@ -3778,7 +3795,7 @@ void Node3DEditorViewport::_notification(int p_what) {
 			}
 
 			// FPS Counter.
-			bool show_fps = view_display_menu->get_popup()->is_item_checked(view_display_menu->get_popup()->get_item_index(VIEW_FRAME_TIME));
+			bool show_fps = !game_view_enabled && view_display_menu->get_popup()->is_item_checked(view_display_menu->get_popup()->get_item_index(VIEW_FRAME_TIME));
 
 			if (show_fps != frame_time_panel->is_visible()) {
 				frame_time_panel->set_visible(show_fps);
@@ -4085,6 +4102,10 @@ static void draw_indicator_bar(Control &p_surface, real_t p_fill, const Ref<Text
 }
 
 void Node3DEditorViewport::_draw() {
+	if (game_view_enabled) {
+		return;
+	}
+
 	EditorNode::get_singleton()->get_editor_plugins_over()->forward_3d_draw_over_viewport(surface);
 	EditorNode::get_singleton()->get_editor_plugins_force_over()->forward_3d_force_draw_over_viewport(surface);
 
@@ -4378,6 +4399,32 @@ void Node3DEditorViewport::_apply_camera_transform_to_cursor() {
 	_sync_cursor_from_transform(camera->get_camera_transform());
 }
 
+bool Node3DEditorViewport::_handle_game_view_shortcut(const Ref<InputEvent> &p_event) {
+	const Ref<InputEventKey> key = p_event;
+	if (key.is_null() || !key->is_pressed() || !ED_IS_SHORTCUT("spatial_editor/toggle_game_view", key)) {
+		return false;
+	}
+	if (!key->is_echo() && !get_viewport()->gui_get_drag_data()) {
+		surface->grab_focus();
+		spatial_editor->toggle_game_view(this);
+	}
+	return true;
+}
+
+void Node3DEditorViewport::set_game_view_enabled(bool p_enabled) {
+	game_view_enabled = p_enabled;
+	camera->set_cull_mask(p_enabled ? editor_camera_cull_mask & ((1U << 20) - 1) : editor_camera_cull_mask);
+	viewport->set_debug_draw(p_enabled ? Viewport::DEBUG_DRAW_DISABLED : editor_debug_draw);
+
+	viewport_controls->set_visible(!p_enabled);
+	top_right_vbox->set_visible(!p_enabled);
+	bottom_center_vbox->set_visible(!p_enabled);
+	cinema_label->set_visible(!p_enabled && previewing_cinema);
+	ruler_labels->set_visible(!p_enabled);
+	_update_navigation_controls_visibility();
+	surface->queue_redraw();
+}
+
 void Node3DEditorViewport::_menu_option(int p_option) {
 	EditorUndoRedoManager *undo_redo = EditorUndoRedoManager::get_singleton();
 	switch (p_option) {
@@ -4601,7 +4648,7 @@ void Node3DEditorViewport::_menu_option(int p_option) {
 			view_display_menu->get_popup()->set_item_checked(idx, current);
 			_toggle_cinema_preview(current);
 
-			cinema_label->set_visible(current);
+			cinema_label->set_visible(!game_view_enabled && current);
 			_update_centered_labels();
 			surface->queue_redraw();
 
@@ -4617,12 +4664,13 @@ void Node3DEditorViewport::_menu_option(int p_option) {
 			int idx = view_display_menu->get_popup()->get_item_index(VIEW_GIZMOS);
 			bool current = view_display_menu->get_popup()->is_item_checked(idx);
 			current = !current;
-			uint32_t layers = camera->get_cull_mask();
-			layers &= ~(1 << GIZMO_EDIT_LAYER);
+			editor_camera_cull_mask &= ~(1U << GIZMO_EDIT_LAYER);
 			if (current) {
-				layers |= (1 << GIZMO_EDIT_LAYER);
+				editor_camera_cull_mask |= 1U << GIZMO_EDIT_LAYER;
 			}
-			camera->set_cull_mask(layers);
+			if (!game_view_enabled) {
+				camera->set_cull_mask(editor_camera_cull_mask);
+			}
 			view_display_menu->get_popup()->set_item_checked(idx, current);
 
 		} break;
@@ -4656,12 +4704,13 @@ void Node3DEditorViewport::_menu_option(int p_option) {
 			int idx = view_display_menu->get_popup()->get_item_index(VIEW_GRID);
 			bool current = view_display_menu->get_popup()->is_item_checked(idx);
 			current = !current;
-			uint32_t layers = camera->get_cull_mask();
-			layers &= ~(1 << GIZMO_GRID_LAYER);
+			editor_camera_cull_mask &= ~(1U << GIZMO_GRID_LAYER);
 			if (current) {
-				layers |= (1 << GIZMO_GRID_LAYER);
+				editor_camera_cull_mask |= 1U << GIZMO_GRID_LAYER;
 			}
-			camera->set_cull_mask(layers);
+			if (!game_view_enabled) {
+				camera->set_cull_mask(editor_camera_cull_mask);
+			}
 			view_display_menu->get_popup()->set_item_checked(idx, current);
 		} break;
 		case VIEW_DISPLAY_NORMAL:
@@ -4781,7 +4830,10 @@ void Node3DEditorViewport::_menu_option(int p_option) {
 				}
 
 				if (id == p_option) {
-					viewport->set_debug_draw(debug_draw_modes[idx]);
+					editor_debug_draw = debug_draw_modes[idx];
+					if (!game_view_enabled) {
+						viewport->set_debug_draw(editor_debug_draw);
+					}
 				}
 			}
 		} break;
@@ -5342,7 +5394,7 @@ void Node3DEditorViewport::set_state(const Dictionary &p_state) {
 		int idx = view_display_menu->get_popup()->get_item_index(VIEW_CINEMATIC_PREVIEW);
 		view_display_menu->get_popup()->set_item_checked(idx, previewing_cinema);
 
-		cinema_label->set_visible(previewing_cinema);
+		cinema_label->set_visible(!game_view_enabled && previewing_cinema);
 		if (previewing_cinema) {
 			_update_centered_labels();
 			surface->queue_redraw();
@@ -7003,7 +7055,8 @@ Node3DEditorViewport::Node3DEditorViewport(Node3DEditor *p_spatial_editor, int p
 	surface->set_clip_contents(true);
 	camera = memnew(Camera3D);
 	camera->set_disable_gizmos(true);
-	camera->set_cull_mask(((1 << 20) - 1) | (1 << (GIZMO_BASE_LAYER + p_index)) | (1 << GIZMO_EDIT_LAYER) | (1 << GIZMO_GRID_LAYER) | (1 << MISC_TOOL_LAYER));
+	editor_camera_cull_mask = ((1U << 20) - 1) | (1U << (GIZMO_BASE_LAYER + p_index)) | (1U << GIZMO_EDIT_LAYER) | (1U << GIZMO_GRID_LAYER) | (1U << MISC_TOOL_LAYER);
+	camera->set_cull_mask(editor_camera_cull_mask);
 	viewport->add_child(camera);
 	camera->make_current();
 	surface->set_focus_mode(FOCUS_ALL);
@@ -7017,6 +7070,7 @@ Node3DEditorViewport::Node3DEditorViewport(Node3DEditor *p_spatial_editor, int p
 	surface->connect(SceneStringName(focus_exited), callable_mp(this, &Node3DEditorViewport::_surface_focus_exit));
 
 	VBoxContainer *vbox = memnew(VBoxContainer);
+	viewport_controls = vbox;
 	surface->add_child(vbox);
 	vbox->set_offset(SIDE_LEFT, 10 * EDSCALE);
 	vbox->set_offset(SIDE_TOP, 10 * EDSCALE);
@@ -7168,6 +7222,7 @@ Node3DEditorViewport::Node3DEditorViewport(Node3DEditor *p_spatial_editor, int p
 	ED_SHORTCUT("spatial_editor/lock_transform_xz", TTRC("Lock Transformation to XZ plane"), KeyModifierMask::SHIFT | Key::Y);
 	ED_SHORTCUT("spatial_editor/lock_transform_xy", TTRC("Lock Transformation to XY plane"), KeyModifierMask::SHIFT | Key::Z);
 	ED_SHORTCUT("spatial_editor/cancel_transform", TTRC("Cancel Transformation"), Key::ESCAPE);
+	ED_SHORTCUT("spatial_editor/toggle_game_view", TTRC("Toggle Game View"), Key::G, true);
 	ED_SHORTCUT("spatial_editor/instant_translate", TTRC("Begin Translate Transformation"));
 	ED_SHORTCUT("spatial_editor/instant_rotate", TTRC("Begin Rotate Transformation"));
 	ED_SHORTCUT("spatial_editor/instant_scale", TTRC("Begin Scale Transformation"));
@@ -7370,11 +7425,13 @@ Node3DEditorViewport::Node3DEditorViewport(Node3DEditor *p_spatial_editor, int p
 	ruler_material_xray->set_render_priority(BaseMaterial3D::RENDER_PRIORITY_MAX);
 
 	ruler_line = memnew(MeshInstance3D);
+	ruler_line->set_layer_mask(1U << MISC_TOOL_LAYER);
 	geometry.instantiate();
 	ruler_line->set_mesh(geometry);
 	ruler_line->set_material_override(ruler_material);
 
 	ruler_line_xray = memnew(MeshInstance3D);
+	ruler_line_xray->set_layer_mask(1U << MISC_TOOL_LAYER);
 	geometry_xray.instantiate();
 	ruler_line_xray->set_mesh(geometry_xray);
 	ruler_line_xray->set_material_override(ruler_material_xray);
@@ -7396,11 +7453,13 @@ Node3DEditorViewport::Node3DEditorViewport(Node3DEditor *p_spatial_editor, int p
 	ruler_triangle_material_xray->set_flag(BaseMaterial3D::FLAG_ALBEDO_FROM_VERTEX_COLOR, true);
 
 	ruler_triangle_lines = memnew(MeshInstance3D);
+	ruler_triangle_lines->set_layer_mask(1U << MISC_TOOL_LAYER);
 	triangle_mesh.instantiate();
 	ruler_triangle_lines->set_mesh(triangle_mesh);
 	ruler_triangle_lines->set_material_override(ruler_triangle_material);
 
 	ruler_triangle_lines_xray = memnew(MeshInstance3D);
+	ruler_triangle_lines_xray->set_layer_mask(1U << MISC_TOOL_LAYER);
 	triangle_mesh_xray.instantiate();
 	ruler_triangle_lines_xray->set_mesh(triangle_mesh_xray);
 	ruler_triangle_lines_xray->set_material_override(ruler_triangle_material_xray);
@@ -7424,10 +7483,13 @@ Node3DEditorViewport::Node3DEditorViewport(Node3DEditor *p_spatial_editor, int p
 	ruler->add_child(ruler_triangle_lines);
 	ruler->add_child(ruler_triangle_lines_xray);
 
-	viewport->add_child(ruler_label);
-	viewport->add_child(ruler_label_x);
-	viewport->add_child(ruler_label_y);
-	viewport->add_child(ruler_label_z);
+	ruler_labels = memnew(Control);
+	ruler_labels->set_mouse_filter(MOUSE_FILTER_IGNORE);
+	viewport->add_child(ruler_labels);
+	ruler_labels->add_child(ruler_label);
+	ruler_labels->add_child(ruler_label_x);
+	ruler_labels->add_child(ruler_label_y);
+	ruler_labels->add_child(ruler_label_z);
 
 	view_3d_controller.instantiate();
 	view_3d_controller->set_auto_orthogonal_allowed(view_display_menu->get_popup()->is_item_checked(view_display_menu->get_popup()->get_item_index(VIEW_AUTO_ORTHOGONAL)));

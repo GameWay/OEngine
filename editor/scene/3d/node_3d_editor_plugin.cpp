@@ -102,6 +102,7 @@
 #include "scene/gui/check_box.h"
 #include "scene/gui/color_picker.h"
 #include "scene/gui/flow_container.h"
+#include "scene/gui/label.h"
 #include "scene/gui/menu_button.h"
 #include "scene/gui/panel_container.h"
 #include "scene/gui/popup.h"
@@ -2603,6 +2604,7 @@ void Node3DEditor::_add_environment_to_scene(bool p_already_added_sun) {
 }
 
 void Node3DEditor::_update_theme() {
+	game_view_label->add_theme_color_override(SceneStringName(font_color), get_theme_color(SNAME("success_color"), EditorStringName(Editor)));
 	sun_title->add_theme_font_override(SceneStringName(font), get_theme_font(SNAME("title_font"), SNAME("Window")));
 	environ_title->add_theme_font_override(SceneStringName(font), get_theme_font(SNAME("title_font"), SNAME("Window")));
 
@@ -2823,6 +2825,17 @@ void Node3DEditor::set_can_preview(Camera3D *p_preview) {
 
 VSplitContainer *Node3DEditor::get_shader_split() {
 	return shader_split;
+}
+
+void Node3DEditor::toggle_game_view(Node3DEditorViewport *p_viewport) {
+	if (game_viewport) {
+		game_viewport->set_game_view_enabled(false);
+	}
+	game_viewport = game_viewport == p_viewport ? nullptr : p_viewport;
+	if (game_viewport) {
+		game_viewport->set_game_view_enabled(true);
+	}
+	game_view_label->set_visible(game_viewport != nullptr);
 }
 
 Node3DEditorViewport *Node3DEditor::get_last_used_viewport() {
@@ -3486,9 +3499,20 @@ Node3DEditor::Node3DEditor() {
 	toolbar_margin->set_theme_type_variation("MainToolBarMargin");
 	vbc->add_child(toolbar_margin);
 
+	HBoxContainer *toolbar = memnew(HBoxContainer);
+	toolbar_margin->add_child(toolbar);
+
 	// A fluid container for all toolbars.
 	HFlowContainer *main_flow = memnew(HFlowContainer);
-	toolbar_margin->add_child(main_flow);
+	main_flow->set_h_size_flags(SIZE_EXPAND_FILL);
+	toolbar->add_child(main_flow);
+
+	game_view_label = memnew(Label);
+	game_view_label->set_text(TTRC("Game View"));
+	game_view_label->set_v_size_flags(SIZE_SHRINK_CENTER);
+	game_view_label->set_mouse_filter(MOUSE_FILTER_IGNORE);
+	game_view_label->hide();
+	toolbar->add_child(game_view_label);
 
 	// Main toolbars.
 	// Split into separate `HBoxContainer` so they can wrap onto multiple lines as the window width decreases (the parent is a `FlowContainer`).

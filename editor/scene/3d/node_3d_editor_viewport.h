@@ -35,6 +35,7 @@
 #include "editor/themes/editor_scale.h"
 #include "scene/debugger/view_3d_controller.h"
 #include "scene/gui/margin_container.h"
+#include "scene/main/viewport.h"
 
 class AcceptDialog;
 class CheckBox;
@@ -233,6 +234,7 @@ private:
 	int gpu_time_history_index;
 
 	Node *ruler = nullptr;
+	Control *ruler_labels = nullptr;
 	Node3D *ruler_start_point = nullptr;
 	Node3D *ruler_end_point = nullptr;
 	Ref<ImmediateMesh> geometry;
@@ -274,6 +276,14 @@ private:
 	CheckBox *preview_camera = nullptr;
 	CheckBox *pilot_camera = nullptr;
 	SubViewportContainer *subviewport_container = nullptr;
+
+	bool game_view_enabled = false;
+	uint32_t editor_camera_cull_mask = 0;
+	Viewport::DebugDraw editor_debug_draw = Viewport::DEBUG_DRAW_DISABLED;
+	Control *viewport_controls = nullptr;
+
+	bool _handle_game_view_shortcut(const Ref<InputEvent> &p_event);
+	void set_game_view_enabled(bool p_enabled);
 
 	MenuButton *view_display_menu = nullptr;
 	PopupMenu *display_submenu = nullptr;

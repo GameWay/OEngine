@@ -263,6 +263,9 @@ private:
 	void _menu_gizmo_toggled(int p_option);
 	// Used for secondary menu items which are displayed depending on the currently selected node
 	// (such as MeshInstance's "Mesh" menu).
+	Label *game_view_label = nullptr;
+	Node3DEditorViewport *game_viewport = nullptr;
+
 	PanelContainer *context_toolbar_panel = nullptr;
 	HBoxContainer *context_toolbar_hbox = nullptr;
 	HashMap<Control *, VSeparator *> context_toolbar_separators;
@@ -544,6 +547,7 @@ public:
 		return viewports[p_idx];
 	}
 	Node3DEditorViewport *get_last_used_viewport();
+	void toggle_game_view(Node3DEditorViewport *p_viewport);
 
 	void set_freelook_viewport(Node3DEditorViewport *p_viewport);
 	Node3DEditorViewport *get_freelook_viewport() const;
