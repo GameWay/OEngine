@@ -43,6 +43,7 @@ class EmbeddedProcessBase : public Control {
 
 protected:
 	Ref<StyleBox> focus_style_box;
+	bool focus_border_visible = true;
 	Size2i window_size;
 	bool keep_aspect = false;
 	Point2i margin_top_left;
@@ -73,6 +74,7 @@ public:
 
 	void set_window_size(const Size2i &p_window_size);
 	void set_keep_aspect(bool p_keep_aspect);
+	void set_focus_border_visible(bool p_visible);
 	virtual Rect2i get_adjusted_embedded_window_rect(const Rect2i &p_rect) const = 0;
 	Rect2i get_screen_embedded_window_rect() const;
 	int get_margin_size(Side p_side) const;

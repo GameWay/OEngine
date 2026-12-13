@@ -96,7 +96,7 @@ void EmbeddedProcessBase::_draw() {
 			draw_rect(r, clear_color, true);
 		}
 	}
-	if (is_process_focused() && focus_style_box.is_valid()) {
+	if (focus_border_visible && is_process_focused() && focus_style_box.is_valid()) {
 		Size2 size = get_size();
 		Rect2 r = Rect2(Point2(), size);
 		focus_style_box->draw(get_canvas_item(), r);
@@ -119,12 +119,23 @@ void EmbeddedProcessBase::set_keep_aspect(bool p_keep_aspect) {
 	}
 }
 
+void EmbeddedProcessBase::set_focus_border_visible(bool p_visible) {
+	if (focus_border_visible != p_visible) {
+		focus_border_visible = p_visible;
+		queue_update_embedded_process();
+		queue_redraw();
+	}
+}
+
 Rect2i EmbeddedProcessBase::get_screen_embedded_window_rect() const {
 	return get_adjusted_embedded_window_rect(get_global_rect());
 }
 
 int EmbeddedProcessBase::get_margin_size(Side p_side) const {
 	ERR_FAIL_INDEX_V((int)p_side, 4, 0);
+	if (!focus_border_visible) {
+		return 0;
+	}
 
 	switch (p_side) {
 		case SIDE_LEFT:
@@ -141,7 +152,7 @@ int EmbeddedProcessBase::get_margin_size(Side p_side) const {
 }
 
 Size2 EmbeddedProcessBase::get_margins_size() const {
-	return margin_top_left + margin_bottom_right;
+	return focus_border_visible ? margin_top_left + margin_bottom_right : Size2i();
 }
 
 EmbeddedProcessBase::EmbeddedProcessBase() {
@@ -152,7 +163,8 @@ EmbeddedProcessBase::~EmbeddedProcessBase() {
 }
 
 Rect2i EmbeddedProcess::get_adjusted_embedded_window_rect(const Rect2i &p_rect) const {
-	Rect2i control_rect = Rect2i(p_rect.position + margin_top_left, (p_rect.size - get_margins_size()).maxi(1));
+	const Point2i margin(get_margin_size(SIDE_LEFT), get_margin_size(SIDE_TOP));
+	Rect2i control_rect(p_rect.position + margin, (p_rect.size - get_margins_size()).maxi(1));
 	if (window) {
 		control_rect.position += window->get_position();
 	}

@@ -37,8 +37,10 @@
 #include "scene/debugger/canvas_item_manipulator.h"
 #include "scene/debugger/runtime_node_select.h"
 #include "scene/gui/box_container.h"
+#include "scene/main/window.h"
 
 class ButtonGroup;
+class MarginContainer;
 class EditorToolbarGroup;
 class EmbeddedProcessBase;
 class VSeparator;
@@ -133,6 +135,8 @@ public:
 class GameView : public VBoxContainer {
 	GDCLASS(GameView, VBoxContainer);
 
+	friend class GameViewDebugger;
+
 #ifdef ANDROID_ENABLED
 	friend class GameViewPluginBase;
 #endif
@@ -190,6 +194,9 @@ class GameView : public VBoxContainer {
 	ScriptEditorDebugger *embedded_script_debugger = nullptr;
 
 	bool embed_on_play = true;
+	bool embedded_fullscreen = false;
+	Window::Mode mode_before_embedded_fullscreen = Window::MODE_WINDOWED;
+	MarginContainer *toolbar_margin = nullptr;
 	bool make_floating_on_play = true;
 	EmbedSizeMode embed_size_mode = SIZE_MODE_FIXED;
 	bool paused = false;
@@ -288,6 +295,8 @@ class GameView : public VBoxContainer {
 	void _update_embed_buttons();
 	void _update_game_window_size_label();
 	void _update_embed_window_size();
+	bool _can_toggle_embedded_fullscreen() const;
+	void _set_embedded_fullscreen(bool p_enabled);
 	void _update_arguments_for_instance(int p_idx, List<String> &r_arguments);
 	void _show_update_window_wrapper();
 
@@ -315,6 +324,7 @@ class GameView : public VBoxContainer {
 
 protected:
 	void _notification(int p_what);
+	virtual void input(const Ref<InputEvent> &p_event) override;
 
 public:
 	_FORCE_INLINE_ static GameView *get_singleton() { return singleton; }

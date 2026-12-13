@@ -337,6 +337,10 @@ private:
 	bool exiting = false;
 	bool dimmed = false;
 
+	bool game_fullscreen_layout = false;
+	Vector<Control *> game_fullscreen_hidden_controls;
+	bool game_fullscreen_docks_visible = true;
+	bool game_fullscreen_tabs_visible = true;
 	DisplayServerEnums::WindowMode prev_mode = DisplayServerEnums::WINDOW_MODE_MAXIMIZED;
 	int old_split_ofs = 0;
 	VSplitContainer *top_split = nullptr;
@@ -856,6 +860,7 @@ public:
 
 	void update_distraction_free_mode();
 	void set_distraction_free_mode(bool p_enter);
+	void set_game_fullscreen_layout(bool p_enabled);
 	bool is_distraction_free_mode_enabled() const;
 	void update_distraction_free_button_theme();
 

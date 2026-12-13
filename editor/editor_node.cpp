@@ -804,14 +804,16 @@ void EditorNode::_update_theme(bool p_skip_creation) {
 		bool dark_mode = DisplayServer::get_singleton()->is_dark_mode_supported() && DisplayServer::get_singleton()->is_dark_mode();
 
 		gui_base->add_theme_style_override(SceneStringName(panel), theme->get_stylebox(SNAME("Background"), EditorStringName(EditorStyles)));
-		main_vbox->set_anchors_and_offsets_preset(Control::PRESET_FULL_RECT, Control::PRESET_MODE_MINSIZE, theme->get_constant(SNAME("window_border_margin"), EditorStringName(Editor)));
+		main_vbox->set_anchors_and_offsets_preset(Control::PRESET_FULL_RECT, Control::PRESET_MODE_MINSIZE, game_fullscreen_layout ? 0 : theme->get_constant(SNAME("window_border_margin"), EditorStringName(Editor)));
 		main_vbox->add_theme_constant_override("separation", theme->get_constant(SNAME("top_bar_separation"), EditorStringName(Editor)));
 
 		if (main_menu_button != nullptr) {
 			main_menu_button->set_button_icon(theme->get_icon(SNAME("TripleBar"), EditorStringName(EditorIcons)));
 		}
 
-		editor_main_screen->add_theme_style_override(SceneStringName(panel), theme->get_stylebox(SNAME("Content"), EditorStringName(EditorStyles)));
+		if (!game_fullscreen_layout) {
+			editor_main_screen->add_theme_style_override(SceneStringName(panel), theme->get_stylebox(SNAME("Content"), EditorStringName(EditorStyles)));
+		}
 		bottom_panel->_theme_changed();
 		distraction_free->set_button_icon(theme->get_icon(SNAME("DistractionFree"), EditorStringName(EditorIcons)));
 		update_distraction_free_button_theme();
@@ -6541,7 +6543,7 @@ void EditorNode::_copy_warning(const String &p_str) {
 }
 
 void EditorNode::_save_editor_layout() {
-	if (!load_editor_layout_done) {
+	if (!load_editor_layout_done || game_fullscreen_layout) {
 		return;
 	}
 	Ref<ConfigFile> config;
@@ -7202,6 +7204,33 @@ void EditorNode::update_distraction_free_mode() {
 		set_distraction_free_mode(script_distraction_free);
 	} else {
 		set_distraction_free_mode(scene_distraction_free);
+	}
+}
+
+void EditorNode::set_game_fullscreen_layout(bool p_enabled) {
+	game_fullscreen_layout = p_enabled;
+	main_vbox->set_anchors_and_offsets_preset(Control::PRESET_FULL_RECT, Control::PRESET_MODE_MINSIZE, p_enabled ? 0 : theme->get_constant(SNAME("window_border_margin"), EditorStringName(Editor)));
+	if (p_enabled) {
+		editor_main_screen->add_theme_style_override(SceneStringName(panel), EditorThemeManager::make_empty_stylebox(0, 0, 0, 0));
+		game_fullscreen_docks_visible = editor_dock_manager->are_docks_visible();
+		game_fullscreen_tabs_visible = editor_main_screen->are_tabs_visible();
+		editor_dock_manager->set_docks_visible(false);
+		editor_main_screen->set_tabs_visible(false);
+		Control *chrome[] = { title_bar, scene_tabs, bottom_panel };
+		for (Control *control : chrome) {
+			if (control->is_visible()) {
+				game_fullscreen_hidden_controls.push_back(control);
+				control->hide();
+			}
+		}
+	} else {
+		editor_main_screen->add_theme_style_override(SceneStringName(panel), theme->get_stylebox(SNAME("Content"), EditorStringName(EditorStyles)));
+		editor_dock_manager->set_docks_visible(game_fullscreen_docks_visible);
+		editor_main_screen->set_tabs_visible(game_fullscreen_tabs_visible);
+		for (Control *control : game_fullscreen_hidden_controls) {
+			control->show();
+		}
+		game_fullscreen_hidden_controls.clear();
 	}
 }
 

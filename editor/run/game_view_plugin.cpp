@@ -465,6 +465,13 @@ bool GameViewDebugger::capture(const String &p_message, const Array &p_data, int
 		return _msg_show_toaster(p_data);
 	} else if (p_message == "game_view:open_scene") {
 		return _msg_open_scene(p_data);
+	} else if (p_message == "game_view:toggle_fullscreen") {
+		GameView *game_view = GameView::get_singleton();
+		ScriptEditorDebugger *sender = EditorDebuggerNode::get_singleton()->get_debugger(p_session);
+		if (game_view && sender && sender->get_remote_pid() == game_view->embedded_process->get_embedded_pid() && game_view->_can_toggle_embedded_fullscreen()) {
+			game_view->_set_embedded_fullscreen(!game_view->embedded_fullscreen);
+		}
+		return true;
 	} else if (p_message == "game_view:setup_complete") {
 		emit_signal(SNAME("setup_complete"));
 		return true;
@@ -644,6 +651,8 @@ void GameView::_play_pressed() {
 }
 
 void GameView::_stop_pressed() {
+	_set_embedded_fullscreen(false);
+
 	if (!is_feature_enabled && !was_feature_disabled_mid_play) {
 		return;
 	}
@@ -1070,8 +1079,39 @@ void GameView::_update_game_window_size_label() {
 									   : ""));
 }
 
+bool GameView::_can_toggle_embedded_fullscreen() const {
+	return is_visible_in_tree() && !window_wrapper->get_window_enabled() && embedded_process->is_embedding_completed();
+}
+
+void GameView::_set_embedded_fullscreen(bool p_enabled) {
+	if (embedded_fullscreen == p_enabled) {
+		return;
+	}
+
+	embedded_fullscreen = p_enabled;
+	Window *editor_window = EditorNode::get_singleton()->get_window();
+	if (p_enabled) {
+		mode_before_embedded_fullscreen = editor_window->get_mode();
+	}
+	EditorNode::get_singleton()->set_game_fullscreen_layout(p_enabled);
+	toolbar_margin->set_visible(!p_enabled);
+	embedded_process->set_focus_border_visible(!p_enabled);
+	_update_embed_window_size();
+	editor_window->set_mode(p_enabled ? Window::MODE_FULLSCREEN : mode_before_embedded_fullscreen);
+}
+
+void GameView::input(const Ref<InputEvent> &p_event) {
+	if (p_event->is_action_pressed("ui_toggle_fullscreen") && GLOBAL_GET("display/window/size/enable_toggle_fullscreen_shortcut") && _can_toggle_embedded_fullscreen()) {
+		get_viewport()->set_input_as_handled();
+		_set_embedded_fullscreen(!embedded_fullscreen);
+	}
+}
+
 void GameView::_update_embed_window_size() {
-	if (paused) {
+	if (embedded_fullscreen && !paused) {
+		embedded_process->set_window_size(Size2i());
+		embedded_process->set_keep_aspect(false);
+	} else if (paused) {
 		// When paused, Godot does not re-render. As a result, resizing the game window to a larger size
 		// causes artifacts and flickering. However, resizing to a smaller size seems fine.
 		// To prevent artifacts and flickering, we will force the game window to maintain its size.
@@ -1216,6 +1256,12 @@ void GameView::_camera_override_menu_id_pressed(int p_id) {
 
 void GameView::_notification(int p_what) {
 	switch (p_what) {
+		case NOTIFICATION_VISIBILITY_CHANGED: {
+			if (embedded_fullscreen && !is_visible_in_tree()) {
+				_set_embedded_fullscreen(false);
+			}
+		} break;
+
 		case NOTIFICATION_TRANSLATION_CHANGED: {
 			const String show_list_tooltip = vformat(TTR("%s+RMB: Show list of all nodes at position clicked, including locked."), keycode_get_string((Key)KeyModifierMask::ALT));
 
@@ -1569,7 +1615,7 @@ GameView::GameView(Ref<GameViewDebugger> p_debugger, EmbeddedProcessBase *p_embe
 	window_wrapper = p_wrapper;
 	embedded_process = p_embedded_process;
 
-	MarginContainer *toolbar_margin = memnew(MarginContainer);
+	toolbar_margin = memnew(MarginContainer);
 	toolbar_margin->set_theme_type_variation("MainToolBarMargin");
 	add_child(toolbar_margin);
 

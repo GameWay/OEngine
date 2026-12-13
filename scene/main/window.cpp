@@ -2085,8 +2085,22 @@ void Window::_window_input(const Ref<InputEvent> &p_ev) {
 		emit_signal(SceneStringName(window_input), p_ev);
 	}
 
-	if (fullscreen_shortcut_enabled && p_ev->is_action_pressed("ui_toggle_fullscreen")) {
-		if (mode == MODE_FULLSCREEN || mode == MODE_EXCLUSIVE_FULLSCREEN) {
+	const bool toggle_fullscreen = fullscreen_shortcut_enabled && p_ev->is_action_pressed("ui_toggle_fullscreen");
+	const bool editor_fullscreen_shortcut = toggle_fullscreen && Engine::get_singleton()->is_editor_hint() && is_inside_tree();
+	if (editor_fullscreen_shortcut) {
+		// Give the editor's Game tab a chance to handle the shortcut.
+		push_input(p_ev);
+		if (!is_inside_tree() || is_input_handled()) {
+			return;
+		}
+	}
+
+	if (toggle_fullscreen) {
+		if (window_id == DisplayServerEnums::MAIN_WINDOW_ID && Engine::get_singleton()->is_embedded_in_editor()) {
+			if (EngineDebugger::is_active()) {
+				EngineDebugger::get_singleton()->send_message("game_view:toggle_fullscreen", Array());
+			}
+		} else if (mode == MODE_FULLSCREEN || mode == MODE_EXCLUSIVE_FULLSCREEN) {
 			set_mode(toggle_fullscreen_previous_mode);
 		} else {
 			toggle_fullscreen_previous_mode = mode;
@@ -2094,7 +2108,7 @@ void Window::_window_input(const Ref<InputEvent> &p_ev) {
 		}
 	}
 
-	if (is_inside_tree()) {
+	if (!editor_fullscreen_shortcut && is_inside_tree()) {
 		push_input(p_ev);
 	}
 }
