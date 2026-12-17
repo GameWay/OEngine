@@ -1013,15 +1013,18 @@ void SceneTreeEditor::_node_removed(Node *p_node) {
 		return; // Speed up exit.
 	}
 
-	if (EditorNode::get_singleton()->is_changing_scene()) {
-		return; // Switching tabs we will be destroying node cache anyway.
-	}
-
-	if (!get_scene_node()) {
+	Node *scene = get_scene_node();
+	if (!scene) {
 		return;
 	}
 
-	if (p_node != get_scene_node() && !get_scene_node()->is_ancestor_of(p_node)) {
+	// Instance reloads can remove nodes after the incoming tab has already been cached.
+	// Only the outgoing scene's cache will be discarded by the tab switch.
+	if (EditorNode::get_singleton()->is_changing_scene() && scene != EditorNode::get_singleton()->get_edited_scene()) {
+		return;
+	}
+
+	if (p_node != scene && !scene->is_ancestor_of(p_node)) {
 		return;
 	}
 	node_cache.remove(p_node);

@@ -3689,6 +3689,11 @@ void Node3DEditorViewport::_notification(int p_what) {
 
 			_pilot_tick_undo_session(delta);
 
+			// Reload progress can redraw the viewport while instances are being replaced.
+			if (EditorNode::get_singleton()->is_changing_scene()) {
+				break;
+			}
+			Node *selection_root = get_tree()->get_edited_scene_root();
 			const HashMap<ObjectID, Object *> &selection = editor_selection->get_selection();
 
 			bool changed = false;
@@ -3696,7 +3701,8 @@ void Node3DEditorViewport::_notification(int p_what) {
 
 			for (const KeyValue<ObjectID, Object *> &E : selection) {
 				Node3D *sp = ObjectDB::get_instance<Node3D>(E.key);
-				if (!sp) {
+				if (!sp || !sp->is_inside_tree() || sp->is_queued_for_deletion() || !selection_root ||
+						(sp != selection_root && !selection_root->is_ancestor_of(sp))) {
 					continue;
 				}
 
@@ -5766,7 +5772,7 @@ AABB Node3DEditorViewport::_calculate_spatial_bounds(const Node3D *p_parent, boo
 
 	for (int i = 0; i < p_parent->get_child_count(); i++) {
 		const Node3D *child = Object::cast_to<Node3D>(p_parent->get_child(i));
-		if (child && !(p_omit_top_level && child->is_set_as_top_level())) {
+		if (child && !child->is_queued_for_deletion() && !(p_omit_top_level && child->is_set_as_top_level())) {
 			const AABB child_bounds = _calculate_spatial_bounds(child, p_omit_top_level, &bounds_orientation);
 			bounds.merge_with(child_bounds);
 		}
