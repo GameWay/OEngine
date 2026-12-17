@@ -385,7 +385,7 @@ void BatchRenameDialog::_update_preview() {
 	const Color error_color = get_theme_color(SNAME("error_color"), EditorStringName(Editor));
 	int renamed = 0;
 	int errors = 0;
-	for (Item &item : items) {
+	for (Item &item : items.write) {
 		const String key = item.path.get_base_dir().path_join(item.new_name).to_lower();
 		if (item.error.is_empty() && targets.has(key) && targets[key] > 1) {
 			item.error = TTR("Several items get the same name.");
