@@ -425,8 +425,6 @@ protected:
 	}
 
 protected:
-	virtual bool _uses_signal_mutex() const override { return false; } // Node uses thread guards instead.
-
 	virtual void input(const Ref<InputEvent> &p_event);
 	virtual void shortcut_input(const Ref<InputEvent> &p_key_event);
 	virtual void unhandled_input(const Ref<InputEvent> &p_event);
@@ -569,6 +567,7 @@ public:
 	bool is_greater_than(RequiredParam<const Node> p_node) const;
 
 	NodePath get_path() const;
+	uint32_t calculate_depth() const;
 	NodePath get_path_to(RequiredParam<const Node> p_node, bool p_use_unique_path = false) const;
 	Node *find_common_parent_with(const Node *p_node) const;
 

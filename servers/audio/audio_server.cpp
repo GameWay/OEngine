@@ -1490,16 +1490,15 @@ void AudioServer::finish() {
 	// their threads, non-threaded ones are only driven from the main thread). Release the playbacks that are
 	// still in the list, otherwise their streams and resources are leaked at exit.
 	for (AudioStreamPlaybackListNode *playback : playback_list) {
-		if (playback->removed_from_playback_list.set_if_clear()) {
-			playback_list.erase(playback, &AudioServer::_free_stream_playback_list_node);
-		}
+		_delete_stream_playback_list_node(playback);
 	}
-	playback_stream_count.set(0);
-	// The iterator above is gone, so the deferred destructors run right away.
+	_cleanup_lists();
+	// The iterator above is gone, so the deferred destructors have run.
 	if (!playback_list.maybe_cleanup()) {
 		ERR_PRINT("AudioServer playback list has active iterators at finish, playbacks will be leaked.");
 	}
 
+	// _cleanup_lists() only ages the graveyards by one frame; free what is left so nothing leaks at exit.
 	for (AudioStreamPlaybackBusDetails *bus_details : bus_details_graveyard_frame_old) {
 		bus_details_graveyard_frame_old.erase(bus_details, [](AudioStreamPlaybackBusDetails *d) { delete d; });
 	}

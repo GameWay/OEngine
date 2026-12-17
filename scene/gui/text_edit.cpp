@@ -4683,6 +4683,22 @@ String TextEdit::get_placeholder() const {
 	return placeholder_text;
 }
 
+void TextEdit::line_replace_substr(int p_line, const String &p_new_text, int p_begin_col, int p_end_col) {
+	if (p_line < 0 || p_line >= text.size()) {
+		return;
+	}
+	begin_complex_operation();
+
+	int new_line, new_column;
+	_remove_text(p_line, p_begin_col, p_line, p_end_col);
+	_insert_text(p_line, p_begin_col, p_new_text, &new_line, &new_column);
+
+	_offset_carets_after(p_line, p_end_col, new_line, new_column);
+	_offset_underlines_after(p_line, p_end_col, new_line, new_column);
+
+	end_complex_operation();
+}
+
 void TextEdit::set_line(int p_line, const String &p_new_text) {
 	if (p_line < 0 || p_line >= text.size()) {
 		return;
