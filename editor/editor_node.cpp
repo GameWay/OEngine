@@ -43,6 +43,7 @@
 #include "core/io/resource_saver.h"
 #include "core/object/callable_mp.h"
 #include "core/object/class_db.h"
+#include "core/object/message_queue.h"
 #include "core/os/keyboard.h"
 #include "core/os/os.h"
 #include "core/os/time.h"
@@ -7558,7 +7559,9 @@ void EditorNode::find_all_instances_inheriting_path_in_node(Node *p_root, Node *
 }
 
 void EditorNode::preload_reimporting_with_path_in_edited_scenes(const List<String> &p_scenes) {
-	EditorProgress progress("preload_reimporting_scene", TTR("Preparing scenes for reload"), editor_data.get_edited_scene_count());
+	// OEngine: scenes can be reloaded from a deferred call (e.g. after a vc_git operation),
+	// where the progress dialog can't be used; the background progress bar can.
+	EditorProgress progress("preload_reimporting_scene", TTR("Preparing scenes for reload"), editor_data.get_edited_scene_count(), false, MessageQueue::get_singleton()->is_flushing());
 
 	int original_edited_scene_idx = editor_data.get_edited_scene();
 
@@ -7624,7 +7627,8 @@ void EditorNode::reload_instances_with_path_in_edited_scenes() {
 	if (scenes_modification_table.is_empty()) {
 		return;
 	}
-	EditorProgress progress("reloading_scene", TTR("Scenes reloading"), editor_data.get_edited_scene_count());
+	// OEngine: see preload_reimporting_with_path_in_edited_scenes().
+	EditorProgress progress("reloading_scene", TTR("Scenes reloading"), editor_data.get_edited_scene_count(), false, MessageQueue::get_singleton()->is_flushing());
 	progress.step(TTR("Reloading..."), 0, true);
 
 	Error err;
