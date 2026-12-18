@@ -476,6 +476,48 @@ void debug_dynamic_library_check_dependencies(const String &p_path, HashSet<Stri
 }
 #endif
 
+static bool _is_process_alive(DWORD p_pid) {
+	HANDLE process = OpenProcess(PROCESS_QUERY_LIMITED_INFORMATION, FALSE, p_pid);
+	if (!process) {
+		// No access means the process exists but belongs to someone else.
+		return GetLastError() == ERROR_ACCESS_DENIED;
+	}
+	DWORD exit_code = 0;
+	bool alive = GetExitCodeProcess(process, &exit_code) && exit_code == STILL_ACTIVE;
+	CloseHandle(process);
+	return alive;
+}
+
+// Removes temporary library copies left by processes that are gone: "~<pid>~<name>" of dead processes,
+// the shared "~<name>" of older builds and its "~<name>~RF*.TMP" ReplaceFileW backups. A copy still
+// mapped by a running process fails DeleteFileW and stays; nothing is renamed.
+static void _remove_stale_library_copies(const String &p_library_path) {
+	const String dir = p_library_path.get_base_dir();
+	const String file = p_library_path.get_file();
+	WIN32_FIND_DATAW data;
+	HANDLE find = FindFirstFileW((LPCWSTR)(fix_path(dir.path_join("~*")).utf16().get_data()), &data);
+	if (find == INVALID_HANDLE_VALUE) {
+		return;
+	}
+	do {
+		if (data.dwFileAttributes & FILE_ATTRIBUTE_DIRECTORY) {
+			continue;
+		}
+		const String name = String::utf16((const char16_t *)data.cFileName);
+		bool stale = false;
+		if (name == "~" + file || (name.begins_with("~" + file + "~RF") && name.to_upper().ends_with(".TMP"))) {
+			stale = true;
+		} else if (name.ends_with("~" + file) && name.length() > file.length() + 2) {
+			const String pid = name.substr(1, name.length() - file.length() - 2);
+			stale = pid.is_valid_int() && pid.to_int() > 0 && !_is_process_alive((DWORD)pid.to_int());
+		}
+		if (stale) {
+			DeleteFileW((LPCWSTR)(fix_path(dir.path_join(name)).utf16().get_data()));
+		}
+	} while (FindNextFileW(find, &data));
+	FindClose(find);
+}
+
 Error OS_Windows::open_dynamic_library(const String &p_path, void *&p_library_handle, GDExtensionData *p_data) {
 	String path = p_path;
 
@@ -492,7 +534,12 @@ Error OS_Windows::open_dynamic_library(const String &p_path, void *&p_library_ha
 	if (p_data != nullptr && p_data->generate_temp_files) {
 		// Copy the file to the same directory as the original with a prefix in the name.
 		// This is so relative path to dependencies are satisfied.
-		load_path = path.get_base_dir().path_join("~" + path.get_file());
+		// The prefix carries the process id: several editor processes (GUI and headless import or
+		// checks) may load the same library at once, and a shared name would make the second one
+		// fail to write over the mapped copy or move it aside into a "~RF*.TMP" that is never removed.
+		const String global_path = ProjectSettings::get_singleton()->globalize_path(path);
+		_remove_stale_library_copies(global_path);
+		load_path = global_path.get_base_dir().path_join(vformat("~%d~%s", get_process_id(), path.get_file()));
 
 		// If there's a left-over copy (possibly from a crash) then delete it first.
 		if (FileAccess::exists(load_path)) {
