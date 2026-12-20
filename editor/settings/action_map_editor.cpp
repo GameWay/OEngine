@@ -381,10 +381,21 @@ void ActionMapEditor::_notification(int p_what) {
 
 		case NOTIFICATION_THEME_CHANGED: {
 			add_button->set_button_icon(get_editor_theme_icon(SNAME("Add")));
+			collapse_all_button->set_button_icon(get_editor_theme_icon(SNAME("CollapseTree")));
 			if (!actions_cache.is_empty()) {
 				update_action_list();
 			}
 		} break;
+	}
+}
+
+void ActionMapEditor::_collapse_all_pressed() {
+	TreeItem *root = action_tree->get_root();
+	if (!root) {
+		return;
+	}
+	for (TreeItem *child = root->get_first_child(); child; child = child->get_next()) {
+		child->set_collapsed(true);
 	}
 }
 
@@ -620,6 +631,14 @@ ActionMapEditor::ActionMapEditor() {
 	show_builtin_actions_checkbutton->set_text(TTRC("Show Built-in Actions"));
 	show_builtin_actions_checkbutton->connect(SceneStringName(toggled), callable_mp(this, &ActionMapEditor::_set_show_builtin_actions));
 	add_hbox->add_child(show_builtin_actions_checkbutton);
+
+	add_hbox->add_child(memnew(VSeparator));
+
+	collapse_all_button = memnew(Button);
+	collapse_all_button->set_text(TTRC("Collapse All"));
+	collapse_all_button->set_tooltip_text(TTRC("Collapse all actions, hiding their input events."));
+	collapse_all_button->connect(SceneStringName(pressed), callable_mp(this, &ActionMapEditor::_collapse_all_pressed));
+	add_hbox->add_child(collapse_all_button);
 
 	show_builtin_actions = EditorSettings::get_singleton()->get_project_metadata("project_settings", "show_builtin_actions", false);
 	show_builtin_actions_checkbutton->set_pressed_no_signal(show_builtin_actions);

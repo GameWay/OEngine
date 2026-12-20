@@ -88,8 +88,10 @@ private:
 	HBoxContainer *add_hbox = nullptr;
 	LineEdit *add_edit = nullptr;
 	Button *add_button = nullptr;
+	Button *collapse_all_button = nullptr;
 
 	void _event_config_confirmed();
+	void _collapse_all_pressed();
 
 	void _add_action_pressed();
 	void _add_edit_text_changed(const String &p_name);
