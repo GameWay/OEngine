@@ -159,7 +159,11 @@ func _header(text: String) -> Label:
 
 
 func _notification(what: int) -> void:
-	if what != NOTIFICATION_THEME_CHANGED or _panels.is_empty():
+	if _panels.is_empty():
+		return
+	if what == NOTIFICATION_ENTER_TREE:
+		_cover_top_margin() # the main screen moves the dock into its tab after it was added
+	if what != NOTIFICATION_THEME_CHANGED:
 		return
 	for view: String in _view_buttons:
 		if has_theme_icon(VIEW_ICONS[view], &"EditorIcons"):
@@ -171,11 +175,22 @@ func _notification(what: int) -> void:
 		header.add_theme_font_size_override("font_size", small)
 
 
+## The tab this sits in has a panel of its own with a margin on top, which would show as a thin strip above the toolbar's rounded panel: starts that much higher, over it.
+func _cover_top_margin() -> void:
+	var holder := get_parent()
+	while holder != null and not holder is TabContainer:
+		holder = holder.get_parent()
+	var margin := (holder as TabContainer).get_theme_stylebox(&"panel").get_margin(SIDE_TOP) if holder != null else 0.0
+	_background.offset_top = -margin
+	_layout.offset_top = -margin
+
+
 ## Toolbar, sidebar and view as three rounded panels like the editor's docks: the docks' lighter panel color on the editor's darker background in the gaps.
 func _style_panels() -> void:
 	var background: StyleBox = get_theme_stylebox(&"Background", &"EditorStyles") if has_theme_stylebox(&"Background", &"EditorStyles") else null
 	if background != null:
 		_background.add_theme_stylebox_override("panel", background)
+	_cover_top_margin()
 	var gap := int(UiScale.px(PANEL_GAP))
 	_layout.add_theme_constant_override("separation", gap)
 	_split.add_theme_constant_override("separation", gap)
@@ -185,12 +200,13 @@ func _style_panels() -> void:
 	_views.add_theme_stylebox_override("panel", _panel_style(4))
 	_commit_panel.add_theme_stylebox_override("panel", _panel_style(6))
 	_panels["changes"].set_split_panel_style(_panel_style(4), gap)
+	_panels["history"].set_panel_style(_panel_style(4), gap)
 	_style_view_surface()
 
 
-## File Status supplies its own list and diff surfaces, exposing the background between them.
+## File Status and History supply their own surfaces, exposing the background between them.
 func _style_view_surface() -> void:
-	if _view == "changes":
+	if _view in ["changes", "history"]:
 		_views.add_theme_stylebox_override("panel", StyleBoxEmpty.new())
 	else:
 		_views.add_theme_stylebox_override("panel", _panel_style(4))

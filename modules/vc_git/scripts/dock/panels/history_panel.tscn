@@ -27,17 +27,21 @@ anchor_right = 1.0
 anchor_bottom = 1.0
 grow_vertical = 2
 
-[node name="Toolbar" type="HFlowContainer" parent="Layout"]
+[node name="ToolbarPanel" type="PanelContainer" parent="Layout"]
+unique_name_in_owner = true
 layout_mode = 2
 
-[node name="SearchEdit" type="LineEdit" parent="Layout/Toolbar"]
+[node name="Toolbar" type="HFlowContainer" parent="Layout/ToolbarPanel"]
+layout_mode = 2
+
+[node name="SearchEdit" type="LineEdit" parent="Layout/ToolbarPanel/Toolbar"]
 unique_name_in_owner = true
 layout_mode = 2
 size_flags_horizontal = 3
 placeholder_text = "Search message or hash"
 clear_button_enabled = true
 
-[node name="DetailsToggle" type="CheckButton" parent="Layout/Toolbar"]
+[node name="DetailsToggle" type="CheckButton" parent="Layout/ToolbarPanel/Toolbar"]
 unique_name_in_owner = true
 layout_mode = 2
 button_pressed = true
@@ -55,50 +59,50 @@ custom_minimum_size = Vector2(220, 0)
 layout_mode = 2
 size_flags_horizontal = 3
 
-[node name="GraphScroll" type="ScrollContainer" parent="Layout/Split/GraphSplit"]
+[node name="GraphPanel" type="PanelContainer" parent="Layout/Split/GraphSplit"]
+unique_name_in_owner = true
+layout_mode = 2
+size_flags_vertical = 3
+
+[node name="GraphScroll" type="ScrollContainer" parent="Layout/Split/GraphSplit/GraphPanel"]
 unique_name_in_owner = true
 custom_minimum_size = Vector2(0, 80)
 layout_mode = 2
-size_flags_vertical = 3
 horizontal_scroll_mode = 0
 
-[node name="CommitGraph" type="Control" parent="Layout/Split/GraphSplit/GraphScroll"]
+[node name="CommitGraph" type="Control" parent="Layout/Split/GraphSplit/GraphPanel/GraphScroll"]
 unique_name_in_owner = true
 layout_mode = 2
 size_flags_horizontal = 3
 script = ExtResource("2")
 
-[node name="DetailMargin" type="MarginContainer" parent="Layout/Split"]
+[node name="DetailSplit" type="VSplitContainer" parent="Layout/Split"]
 unique_name_in_owner = true
 custom_minimum_size = Vector2(220, 0)
 layout_mode = 2
 size_flags_horizontal = 3
-theme_override_constants/margin_left = 10
-theme_override_constants/margin_top = 8
-theme_override_constants/margin_right = 10
-theme_override_constants/margin_bottom = 8
-
-[node name="DetailLayout" type="VSplitContainer" parent="Layout/Split/DetailMargin"]
-layout_mode = 2
 split_offset = 40
 
-[node name="FilesTree" type="Tree" parent="Layout/Split/DetailMargin/DetailLayout"]
+[node name="FilesPanel" type="PanelContainer" parent="Layout/Split/DetailSplit"]
+unique_name_in_owner = true
+layout_mode = 2
+size_flags_vertical = 3
+
+[node name="FilesTree" type="Tree" parent="Layout/Split/DetailSplit/FilesPanel"]
 unique_name_in_owner = true
 custom_minimum_size = Vector2(0, 80)
 layout_mode = 2
-size_flags_vertical = 3
 hide_root = true
 
-[node name="DetailPane" type="VBoxContainer" parent="Layout/Split/DetailMargin/DetailLayout"]
+[node name="DetailPanel" type="PanelContainer" parent="Layout/Split/DetailSplit"]
+unique_name_in_owner = true
 layout_mode = 2
 size_flags_vertical = 3
 
-[node name="DetailSeparator" type="HSeparator" parent="Layout/Split/DetailMargin/DetailLayout/DetailPane"]
-unique_name_in_owner = true
-visible = false
+[node name="DetailPane" type="VBoxContainer" parent="Layout/Split/DetailSplit/DetailPanel"]
 layout_mode = 2
 
-[node name="DetailLabel" type="RichTextLabel" parent="Layout/Split/DetailMargin/DetailLayout/DetailPane"]
+[node name="DetailLabel" type="RichTextLabel" parent="Layout/Split/DetailSplit/DetailPanel/DetailPane"]
 unique_name_in_owner = true
 custom_minimum_size = Vector2(0, 60)
 layout_mode = 2
@@ -179,10 +183,10 @@ unique_name_in_owner = true
 layout_mode = 2
 text = "Checkout after creating"
 
-[connection signal="text_changed" from="Layout/Toolbar/SearchEdit" to="." method="_on_search_edit_text_changed"]
-[connection signal="toggled" from="Layout/Toolbar/DetailsToggle" to="." method="_on_details_toggle_toggled"]
-[connection signal="commit_selected" from="Layout/Split/GraphSplit/GraphScroll/CommitGraph" to="." method="_on_commit_graph_commit_selected"]
-[connection signal="commit_context_requested" from="Layout/Split/GraphSplit/GraphScroll/CommitGraph" to="." method="_on_commit_graph_commit_context_requested"]
+[connection signal="text_changed" from="Layout/ToolbarPanel/Toolbar/SearchEdit" to="." method="_on_search_edit_text_changed"]
+[connection signal="toggled" from="Layout/ToolbarPanel/Toolbar/DetailsToggle" to="." method="_on_details_toggle_toggled"]
+[connection signal="commit_selected" from="Layout/Split/GraphSplit/GraphPanel/GraphScroll/CommitGraph" to="." method="_on_commit_graph_commit_selected"]
+[connection signal="commit_context_requested" from="Layout/Split/GraphSplit/GraphPanel/GraphScroll/CommitGraph" to="." method="_on_commit_graph_commit_context_requested"]
 [connection signal="id_pressed" from="ContextMenu" to="." method="_on_context_menu_id_pressed"]
 [connection signal="confirmed" from="CheckoutConfirmDialog" to="." method="_on_checkout_confirm_dialog_confirmed"]
 [connection signal="confirmed" from="ResetDialog" to="." method="_on_reset_dialog_confirmed"]

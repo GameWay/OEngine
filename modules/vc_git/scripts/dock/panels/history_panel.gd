@@ -61,10 +61,9 @@ var _search_results: Variant = null
 @onready var _graph_split: VSplitContainer = %GraphSplit
 @onready var _graph_scroll: ScrollContainer = %GraphScroll
 @onready var _graph: Control = %CommitGraph
-@onready var _detail_margin: Control = %DetailMargin
+@onready var _detail_split: VSplitContainer = %DetailSplit
 @onready var _details_toggle: CheckButton = %DetailsToggle
 @onready var _files_tree: Tree = %FilesTree
-@onready var _detail_separator: Control = %DetailSeparator
 @onready var _detail_label: RichTextLabel = %DetailLabel
 @onready var _context_menu: PopupMenu = %ContextMenu
 @onready var _error_dialog: AcceptDialog = %ErrorDialog
@@ -109,18 +108,18 @@ var _path_filter := ""
 ## "300+ commits" / "12 matches", dimmed at the bottom right of the details.
 var _count_label: Label
 
-var _file_diff_box: VBoxContainer
+var _file_diff_panel: PanelContainer
 var _file_diff_label: Label
 var _file_diff_view: Control
 var _file_menu: PopupMenu
 
 
-## The log/details divider is invisible in the editor theme until hovered; this draws it as the editor's usual separator line (the grab handle still shows on hover).
-func _show_split_bar(split: SplitContainer) -> void:
-	split.dragger_visibility = SplitContainer.DRAGGER_VISIBLE
-	split.add_theme_constant_override(&"separation", int(UiScale.px(8)))
-	if has_theme_stylebox(&"separator", &"VSeparator"):
-		split.add_theme_stylebox_override(&"split_bar_background", get_theme_stylebox(&"separator", &"VSeparator"))
+## The toolbar, log, file diff, changed files and message as rounded panels gap apart, like File Status (see vc_git_combined_dock.gd).
+func set_panel_style(style: StyleBox, gap: int) -> void:
+	for panel: PanelContainer in [%ToolbarPanel, %GraphPanel, _file_diff_panel, %FilesPanel, %DetailPanel]:
+		panel.add_theme_stylebox_override("panel", style)
+	for container: Container in [$Layout, _split, _graph_split, _detail_split]:
+		container.add_theme_constant_override("separation", gap)
 
 
 func _ready() -> void:
@@ -128,9 +127,8 @@ func _ready() -> void:
 		return # opened in the scene editor, not running in a dock
 	UiScale.scale_scene(self)
 	SplitMemory.keep_ratio(_split, "history_details", 1.0 - DETAIL_PANE_RATIO)
-	_show_split_bar(_split)
 	SplitMemory.keep_ratio(_graph_split, "history_file_diff")
-	SplitMemory.keep_ratio(_detail_margin.get_node("DetailLayout"), "history_detail_files")
+	SplitMemory.keep_ratio(_detail_split, "history_detail_files")
 	_files_tree.item_activated.connect(_on_files_tree_item_activated)
 	_files_tree.item_selected.connect(_on_files_tree_item_selected)
 	_files_tree.allow_rmb_select = true
@@ -161,7 +159,7 @@ func _ready() -> void:
 
 
 func _build_toolbar() -> void:
-	var toolbar: Container = $Layout/Toolbar # an HFlowContainer: wraps in a narrow dock instead of widening the panel past it
+	var toolbar: Container = $Layout/ToolbarPanel/Toolbar # an HFlowContainer: wraps in a narrow dock instead of widening the panel past it
 
 	_branch_option = OptionButton.new()
 	_branch_option.tooltip_text = "Which branches to show"
@@ -265,10 +263,12 @@ func _build_toolbar() -> void:
 
 
 func _build_file_diff() -> void:
-	_file_diff_box = VBoxContainer.new()
-	_file_diff_box.visible = false
-	_file_diff_box.custom_minimum_size.y = UiScale.px(120)
-	_file_diff_box.size_flags_vertical = SIZE_EXPAND_FILL # shares the height with the graph instead of a thin strip
+	_file_diff_panel = PanelContainer.new()
+	_file_diff_panel.visible = false
+	_file_diff_panel.custom_minimum_size.y = UiScale.px(120)
+	_file_diff_panel.size_flags_vertical = SIZE_EXPAND_FILL # shares the height with the graph instead of a thin strip
+	var box := VBoxContainer.new()
+	_file_diff_panel.add_child(box)
 	var header := HBoxContainer.new()
 	_file_diff_label = Label.new()
 	_file_diff_label.size_flags_horizontal = SIZE_EXPAND_FILL
@@ -285,7 +285,7 @@ func _build_file_diff() -> void:
 		_files_tree.deselect_all()
 	)
 	header.add_child(close)
-	_file_diff_box.add_child(header)
+	box.add_child(header)
 
 	_file_diff_view = DiffViewScript.new()
 	_file_diff_view.expandable = true
@@ -293,13 +293,13 @@ func _build_file_diff() -> void:
 	_file_diff_view.open_location_requested.connect(func(path: String, line: int) -> void:
 		_open_historical_file(path, line)
 	)
-	_file_diff_box.add_child(_file_diff_view)
-	_graph_split.add_child(_file_diff_box)
+	box.add_child(_file_diff_view)
+	_graph_split.add_child(_file_diff_panel)
 
 
 ## Also empties the diff, which may be showing in the vc_git tab instead of the hidden box.
 func _hide_file_diff() -> void:
-	_file_diff_box.visible = false
+	_file_diff_panel.visible = false
 	_file_diff_view.clear_diff()
 
 
@@ -391,7 +391,6 @@ func refresh(status_entries: Variant = null) -> void:
 		_detail_oid = ""
 		_files_tree.clear()
 		_detail_label.text = ""
-		_detail_separator.visible = false
 		_hide_file_diff()
 	elif _detail_oid == WORKTREE_OID:
 		var selected := _files_tree.get_selected()
@@ -479,7 +478,7 @@ func _run_full_search() -> void:
 
 
 func _on_details_toggle_toggled(pressed: bool) -> void:
-	_detail_margin.visible = pressed
+	_detail_split.visible = pressed
 	Settings.set_value(DETAILS_VISIBLE_SETTING_KEY, pressed)
 
 
@@ -515,7 +514,6 @@ func _on_commit_graph_commit_selected(oid: String) -> void:
 	if not same_commit:
 		_build_files_tree(oid)
 		_hide_file_diff()
-	_detail_separator.visible = true
 
 	if oid == WORKTREE_OID:
 		var staged := _worktree_files.filter(func(e: Dictionary) -> bool: return GitStatusFlags.is_staged(e["status"])).size()
@@ -644,7 +642,7 @@ func _on_files_tree_item_selected() -> void:
 	if not meta is Dictionary or not meta.has("path"):
 		return
 	var path: String = meta["path"]
-	_file_diff_box.visible = true
+	_file_diff_panel.visible = true
 	if _files_tree.has_focus():
 		_file_diff_view.follow_into_tab() # a click or arrow key, not a refresh selecting the file again
 	if _detail_oid == WORKTREE_OID:
