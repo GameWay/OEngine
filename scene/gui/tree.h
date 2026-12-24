@@ -608,6 +608,7 @@ private:
 	void update_item_cell(TreeItem *p_item, int p_col) const;
 	void update_item_cache(TreeItem *p_item) const;
 	void _draw_cell_text(const TreeItem::Cell &p_cell, const RID &p_ci, const Point2 &p_pos, const Color &p_color, int p_outline_size, const Color &p_outline_color) const;
+	bool _draw_cell_text_faded(const TreeItem::Cell &p_cell, const RID &p_ci, const Point2 &p_pos, const Color &p_color) const;
 	void draw_item_rect(const TreeItem::Cell &p_cell, const Rect2i &p_rect, const Color &p_color, const Color &p_icon_color, int p_ol_size, const Color &p_ol_color, const RID &p_ci) const;
 	int draw_item(const Point2i &p_pos, const Point2 &p_draw_ofs, const Size2 &p_draw_size, TreeItem *p_item, int &r_self_height, const RID &p_ci);
 	void select_single_item(TreeItem *p_selected, TreeItem *p_current, int p_col, TreeItem *p_prev = nullptr, bool *r_in_range = nullptr, bool p_force_deselect = false);
@@ -818,6 +819,7 @@ private:
 	void _reset_drop_mode_over();
 
 	bool enable_auto_tooltip = true;
+	bool text_overrun_fade = false;
 
 	bool hovered_update_queued = false;
 	void _determine_hovered_item();
@@ -999,6 +1001,9 @@ public:
 
 	void set_auto_tooltip(bool p_enable);
 	bool is_auto_tooltip_enabled() const;
+
+	void set_text_overrun_fade(bool p_enable);
+	bool is_text_overrun_fade_enabled() const;
 
 	Size2 get_minimum_size() const override;
 

@@ -134,6 +134,7 @@ func _ready() -> void:
 	_files_tree.item_activated.connect(_on_files_tree_item_activated)
 	_files_tree.item_selected.connect(_on_files_tree_item_selected)
 	_files_tree.allow_rmb_select = true
+	_files_tree.text_overrun_fade = true
 	_files_tree.item_mouse_selected.connect(_on_files_tree_item_mouse_selected)
 	_details_toggle.button_pressed = Settings.get_value(DETAILS_VISIBLE_SETTING_KEY, true)
 	_build_toolbar()

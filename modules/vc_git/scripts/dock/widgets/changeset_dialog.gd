@@ -36,6 +36,7 @@ func _init() -> void:
 	layout.add_child(split)
 
 	_tree = Tree.new()
+	_tree.text_overrun_fade = true
 	_tree.hide_root = true
 	_tree.custom_minimum_size = UiScale.size(220, 0)
 	_tree.item_selected.connect(_on_item_selected)

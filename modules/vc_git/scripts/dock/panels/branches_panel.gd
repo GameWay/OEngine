@@ -56,6 +56,7 @@ func _ready() -> void:
 	if UiScale.is_in_edited_scene(self):
 		return # opened in the scene editor, not running in a dock
 	UiScale.scale_scene(self)
+	_tree.text_overrun_fade = true
 	_sync_bar = SyncBar.new()
 	$Layout/Toolbar.add_child(_sync_bar)
 	$Layout/Toolbar.move_child(_sync_bar, 0)

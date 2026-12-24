@@ -86,6 +86,7 @@ func _build() -> void:
 	layout.add_child(buttons)
 
 	_tree = Tree.new()
+	_tree.text_overrun_fade = true
 	_tree.columns = 3
 	_tree.column_titles_visible = true
 	_tree.set_column_title(0, "Node / property")

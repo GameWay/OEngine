@@ -114,6 +114,7 @@ func _init(repo: RefCounted) -> void:
 	_split.size_flags_vertical = Control.SIZE_EXPAND_FILL
 	layout.add_child(_split)
 	_list = Tree.new()
+	_list.text_overrun_fade = true
 	_list.hide_root = true
 	_list.columns = 2
 	_list.column_titles_visible = true
@@ -126,6 +127,7 @@ func _init(repo: RefCounted) -> void:
 	right.size_flags_horizontal = Control.SIZE_EXPAND_FILL
 	_split.add_child(right)
 	_files = Tree.new()
+	_files.text_overrun_fade = true
 	_files.hide_root = true
 	_files.columns = 2
 	_files.custom_minimum_size.y = UiScale.px(150)

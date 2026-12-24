@@ -154,6 +154,7 @@ func _init() -> void:
 	add_child(_image_view)
 
 	_scene_tree = Tree.new()
+	_scene_tree.text_overrun_fade = true
 	_scene_tree.hide_root = true
 	_scene_tree.size_flags_vertical = SIZE_EXPAND_FILL
 	_scene_tree.visible = false

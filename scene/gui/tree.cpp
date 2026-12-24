@@ -47,6 +47,7 @@
 #include "scene/main/scene_tree.h"
 #include "scene/main/timer.h"
 #include "scene/main/window.h"
+#include "scene/resources/text_line.h"
 #include "scene/theme/theme_db.h"
 #include "servers/display/display_server.h"
 #include "servers/rendering/rendering_server.h"
@@ -2187,9 +2188,51 @@ Rect2i Tree::convert_rtl_rect(const Rect2i &p_rect) const {
 	return p_rect;
 }
 
+// Returns false, drawing nothing, when the text fits or can't be faded (right-to-left or multiline).
+bool Tree::_draw_cell_text_faded(const TreeItem::Cell &p_cell, const RID &p_ci, const Point2 &p_pos, const Color &p_color) const {
+	if (cache.rtl || p_cell.text_buf->get_line_count() != 1) {
+		return false;
+	}
+	const RID line = p_cell.text_buf->get_line_rid(0);
+	if (TS->shaped_text_get_inferred_direction(line) == TextServer::DIRECTION_RTL) {
+		return false;
+	}
+	// The cell can continue past the edge of the view, when the tree scrolls horizontally.
+	const float width = MIN(p_cell.text_buf->get_width(), float(_get_content_rect().get_end().x - p_pos.x));
+	if (width <= 0.0f || (TS->shaped_text_get_trim_pos(line) < 0 && TS->shaped_text_get_width(line) <= width + 0.5f)) {
+		return false;
+	}
+
+	const float ascent = TS->shaped_text_get_ascent(line);
+	const float fade_width = MIN(2.0f * (ascent + TS->shaped_text_get_descent(line)), width * 0.5f);
+	TextLine::draw_shaped_faded(line, p_ci, p_pos + Point2(0, ascent), width, fade_width, p_color);
+
+	if (p_cell.custom_suffix_color && !p_cell.suffix.is_empty()) {
+		// The suffix is an inline object at the end of the line (see update_item_cell()).
+		float suffix_x = 0.0;
+		const Glyph *glyphs = TS->shaped_text_get_glyphs(line);
+		const int64_t glyph_count = TS->shaped_text_get_glyph_count(line);
+		for (int64_t i = 0; i < glyph_count && !(glyphs[i].flags & TextServer::GRAPHEME_IS_EMBEDDED_OBJECT); i++) {
+			suffix_x += glyphs[i].advance * glyphs[i].repeat;
+		}
+		if (suffix_x < width) {
+			const Ref<Font> font = p_cell.custom_font.is_valid() ? p_cell.custom_font : theme_cache.font;
+			const int font_size = p_cell.custom_font_size > 0 ? p_cell.custom_font_size : theme_cache.font_size;
+			Ref<TextLine> suffix;
+			suffix.instantiate();
+			suffix->add_string(p_cell.suffix, font, font_size);
+			TextLine::draw_shaped_faded(suffix->get_rid(), p_ci, p_pos + Point2(suffix_x, ascent), width - suffix_x, fade_width, p_cell.suffix_color);
+		}
+	}
+	return true;
+}
+
 void Tree::_draw_cell_text(const TreeItem::Cell &p_cell, const RID &p_ci, const Point2 &p_pos, const Color &p_color, int p_outline_size, const Color &p_outline_color) const {
 	if (p_outline_size > 0 && p_outline_color.a > 0) {
 		p_cell.text_buf->draw_outline(p_ci, p_pos, p_outline_size, p_outline_color);
+	}
+	if (text_overrun_fade && p_outline_size <= 0 && _draw_cell_text_faded(p_cell, p_ci, p_pos, p_color)) {
+		return;
 	}
 	p_cell.text_buf->draw(p_ci, p_pos, p_color);
 	if (!p_cell.custom_suffix_color || p_cell.suffix.is_empty()) {
@@ -7591,6 +7634,18 @@ bool Tree::is_auto_tooltip_enabled() const {
 	return enable_auto_tooltip;
 }
 
+void Tree::set_text_overrun_fade(bool p_enable) {
+	if (text_overrun_fade == p_enable) {
+		return;
+	}
+	text_overrun_fade = p_enable;
+	queue_redraw();
+}
+
+bool Tree::is_text_overrun_fade_enabled() const {
+	return text_overrun_fade;
+}
+
 void Tree::_bind_methods() {
 	ClassDB::bind_method(D_METHOD("clear"), &Tree::clear);
 	ClassDB::bind_method(D_METHOD("create_item", "parent", "index"), &Tree::create_item, DEFVAL(Variant()), DEFVAL(-1));
@@ -7691,6 +7746,9 @@ void Tree::_bind_methods() {
 	ClassDB::bind_method(D_METHOD("set_auto_tooltip", "enable"), &Tree::set_auto_tooltip);
 	ClassDB::bind_method(D_METHOD("is_auto_tooltip_enabled"), &Tree::is_auto_tooltip_enabled);
 
+	ClassDB::bind_method(D_METHOD("set_text_overrun_fade", "enable"), &Tree::set_text_overrun_fade);
+	ClassDB::bind_method(D_METHOD("is_text_overrun_fade_enabled"), &Tree::is_text_overrun_fade_enabled);
+
 	ADD_PROPERTY(PropertyInfo(Variant::INT, "columns"), "set_columns", "get_columns");
 	ADD_PROPERTY(PropertyInfo(Variant::BOOL, "column_titles_visible"), "set_column_titles_visible", "are_column_titles_visible");
 	ADD_PROPERTY(PropertyInfo(Variant::BOOL, "allow_reselect"), "set_allow_reselect", "get_allow_reselect");
@@ -7703,6 +7761,7 @@ void Tree::_bind_methods() {
 	ADD_PROPERTY(PropertyInfo(Variant::INT, "drop_mode_flags", PROPERTY_HINT_FLAGS, "On Item,In Between", PROPERTY_USAGE_NONE), "set_drop_mode_flags", "get_drop_mode_flags");
 	ADD_PROPERTY(PropertyInfo(Variant::INT, "select_mode", PROPERTY_HINT_ENUM, "Single,Row,Multi"), "set_select_mode", "get_select_mode");
 	ADD_PROPERTY(PropertyInfo(Variant::BOOL, "auto_tooltip"), "set_auto_tooltip", "is_auto_tooltip_enabled");
+	ADD_PROPERTY(PropertyInfo(Variant::BOOL, "text_overrun_fade"), "set_text_overrun_fade", "is_text_overrun_fade_enabled");
 	ADD_GROUP("Scroll", "");
 	ADD_PROPERTY(PropertyInfo(Variant::BOOL, "scroll_horizontal_enabled"), "set_h_scroll_enabled", "is_h_scroll_enabled");
 	ADD_PROPERTY(PropertyInfo(Variant::BOOL, "scroll_vertical_enabled"), "set_v_scroll_enabled", "is_v_scroll_enabled");

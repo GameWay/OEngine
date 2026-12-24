@@ -47,6 +47,17 @@
 				Draw text into a canvas item at a given position, with [param color]. [param pos] specifies the top left corner of the bounding box. If [param oversampling] is greater than zero, it is used as font oversampling factor, otherwise viewport oversampling settings are used.
 			</description>
 		</method>
+		<method name="draw_faded" qualifiers="const">
+			<return type="void" />
+			<param index="0" name="canvas" type="RID" />
+			<param index="1" name="pos" type="Vector2" />
+			<param index="2" name="fade_width" type="float" />
+			<param index="3" name="color" type="Color" default="Color(1, 1, 1, 1)" />
+			<param index="4" name="oversampling" type="float" default="0.0" />
+			<description>
+				Draws the text like [method draw], fading it out over the last [param fade_width] pixels before [member width] instead of trimming it. Right-to-left, vertical and not left-aligned text is drawn by [method draw].
+			</description>
+		</method>
 		<method name="draw_outline" qualifiers="const">
 			<return type="void" />
 			<param index="0" name="canvas" type="RID" />

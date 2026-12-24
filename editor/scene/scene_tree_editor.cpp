@@ -2370,6 +2370,7 @@ SceneTreeEditor::SceneTreeEditor(bool p_label, bool p_can_rename, bool p_can_ope
 	tree->set_end(Point2(0, 0));
 	tree->set_allow_reselect(true);
 	tree->add_theme_constant_override("button_margin", 0);
+	tree->set_text_overrun_fade(true);
 
 	add_child(tree);
 

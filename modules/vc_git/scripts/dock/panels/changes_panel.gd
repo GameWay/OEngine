@@ -191,6 +191,7 @@ func _ready() -> void:
 	UiScale.scale_scene(self)
 	_migrate_auto_add_masks()
 	_tree.columns = 1
+	_tree.text_overrun_fade = true
 	_tree.set_column_expand(TEXT_COLUMN, true)
 	# Without this, a right-click doesn't register as hitting an item, so
 	# item_mouse_selected never fires and the context menu can't open.
@@ -1355,18 +1356,29 @@ func _draw_change_stats(item: TreeItem, rect: Rect2, stats: Dictionary) -> void:
 	var normal := _tree.get_theme_color("font_color")
 	var colors := [item.get_custom_color(TEXT_COLUMN), normal, DiffViewScript.DiffRows.COLOR_REMOVED_TEXT, normal, DiffViewScript.DiffRows.COLOR_ADDED_TEXT, normal]
 	var parts := [item.get_text(TEXT_COLUMN), " [", "-%d" % stats["removed"], " ", "+%d" % stats["added"], "]"]
-	for i in parts.size():
+	var lines: Array[TextLine] = []
+	var total := 0.0
+	for part: String in parts:
+		var line := TextLine.new()
+		line.add_string(part, font, font_size)
+		lines.append(line)
+		total += line.get_size().x
+	var canvas := _tree.get_custom_drawing_canvas_item()
+	# Like the tree's own text (Tree.text_overrun_fade), but one fade across all the parts.
+	var fade_width := minf(2.0 * font.get_height(font_size), rect.size.x * 0.5) if total > rect.size.x else 0.0
+	for i in lines.size():
+		var line := lines[i]
 		var width := rect.end.x - pos.x
 		if width <= 0:
 			break
-		var line := TextLine.new()
-		line.add_string(parts[i], font, font_size)
 		var full_width := line.get_size().x
-		line.width = width
-		line.text_overrun_behavior = TextServer.OVERRUN_TRIM_ELLIPSIS
-		line.draw(_tree.get_custom_drawing_canvas_item(), Vector2(pos.x, rect.position.y + floorf((rect.size.y - line.get_size().y) * 0.5)), colors[i])
-		if full_width > width:
-			break
+		var at := Vector2(pos.x, rect.position.y + floorf((rect.size.y - line.get_size().y) * 0.5))
+		if fade_width > 0:
+			line.width = width
+			line.text_overrun_behavior = TextServer.OVERRUN_NO_TRIMMING
+			line.draw_faded(canvas, at, fade_width, colors[i])
+		else:
+			line.draw(canvas, at, colors[i])
 		pos.x += full_width
 
 

@@ -43,6 +43,7 @@ func _init(panel: Control) -> void:
 	_summary.modulate.a = 0.7
 	layout.add_child(_summary)
 	_tree = Tree.new()
+	_tree.text_overrun_fade = true
 	_tree.hide_root = true
 	_tree.size_flags_vertical = Control.SIZE_EXPAND_FILL
 	_tree.custom_minimum_size.y = UiScale.px(160)

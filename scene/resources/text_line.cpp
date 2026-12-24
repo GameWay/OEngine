@@ -110,6 +110,7 @@ void TextLine::_bind_methods() {
 
 	ClassDB::bind_method(D_METHOD("draw", "canvas", "pos", "color", "oversampling"), &TextLine::draw, DEFVAL(Color(1, 1, 1)), DEFVAL(0.0));
 	ClassDB::bind_method(D_METHOD("draw_outline", "canvas", "pos", "outline_size", "color", "oversampling"), &TextLine::draw_outline, DEFVAL(1), DEFVAL(Color(1, 1, 1)), DEFVAL(0.0));
+	ClassDB::bind_method(D_METHOD("draw_faded", "canvas", "pos", "fade_width", "color", "oversampling"), &TextLine::draw_faded, DEFVAL(Color(1, 1, 1)), DEFVAL(0.0));
 
 	ClassDB::bind_method(D_METHOD("hit_test", "coords"), &TextLine::hit_test);
 }
@@ -436,6 +437,41 @@ void TextLine::draw(RID p_canvas, const Vector2 &p_pos, const Color &p_color, fl
 		clip_l = MAX(0, p_pos.y - ofs.y);
 	}
 	return TS->shaped_text_draw(rid, p_canvas, ofs, clip_l, clip_l + width, p_color, p_oversampling);
+}
+
+// Draws horizontal left-to-right text from its baseline. The glyphs lose opacity one by one over the last p_fade_width pixels before p_width.
+// All glyphs are used, also those that trimming (overrun behavior) hides.
+void TextLine::draw_shaped_faded(const RID &p_shaped, const RID &p_canvas, const Vector2 &p_pos, float p_width, float p_fade_width, const Color &p_color, float p_oversampling) {
+	const Glyph *glyphs = TS->shaped_text_get_glyphs(p_shaped);
+	const int64_t glyph_count = TS->shaped_text_get_glyph_count(p_shaped);
+	const float fade_width = MAX(1.0f, p_fade_width);
+
+	float x = 0.0;
+	for (int64_t i = 0; i < glyph_count; i++) {
+		const Glyph &gl = glyphs[i];
+		for (int j = 0; j < gl.repeat; j++) {
+			const float opacity = MIN(1.0f, (p_width - (x + gl.advance * 0.5f)) / fade_width);
+			if (opacity <= 0.0f) {
+				return;
+			}
+			if (gl.font_rid.is_valid()) {
+				Color color = p_color;
+				color.a *= opacity;
+				TS->font_draw_glyph(gl.font_rid, p_canvas, gl.font_size, p_pos + Vector2(x + gl.x_off, gl.y_off), gl.index, color, p_oversampling);
+			}
+			x += gl.advance;
+		}
+	}
+}
+
+void TextLine::draw_faded(RID p_canvas, const Vector2 &p_pos, float p_fade_width, const Color &p_color, float p_oversampling) const {
+	_shape();
+
+	if (width <= 0 || alignment != HORIZONTAL_ALIGNMENT_LEFT || TS->shaped_text_get_orientation(rid) != TextServer::ORIENTATION_HORIZONTAL || TS->shaped_text_get_inferred_direction(rid) == TextServer::DIRECTION_RTL) {
+		draw(p_canvas, p_pos, p_color, p_oversampling);
+		return;
+	}
+	draw_shaped_faded(rid, p_canvas, p_pos + Vector2(0, TS->shaped_text_get_ascent(rid)), width, p_fade_width, p_color, p_oversampling);
 }
 
 void TextLine::draw_outline(RID p_canvas, const Vector2 &p_pos, int p_outline_size, const Color &p_color, float p_oversampling) const {

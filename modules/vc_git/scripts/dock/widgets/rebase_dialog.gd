@@ -37,6 +37,7 @@ func _init(commits: Array, warning := "") -> void:
 	var row := HBoxContainer.new()
 	box.add_child(row)
 	_tree = Tree.new()
+	_tree.text_overrun_fade = true
 	_tree.columns = 2
 	_tree.hide_root = true
 	_tree.select_mode = Tree.SELECT_ROW
