@@ -102,7 +102,7 @@ Only the remote branches (origin/…) move: your branch and files stay as they a
 	push_popup.about_to_popup.connect(_update_pull_request_item.bind(push_popup))
 
 	_refresh_button = _button(row, "", "Refresh — re-reads the repository: File Status, History, the branch and its ahead/behind counts.
-Local only: nothing is downloaded or sent (Fetch does that).", func() -> void: changed.emit()) # a regular button like Fetch/Pull/Push next to it
+Local only: nothing is downloaded or sent (Fetch does that).", func() -> void: changed.emit())
 	_refresh_button.set_meta("icon_name", &"Reload")
 	resized.connect(_on_resized)
 
@@ -140,6 +140,7 @@ func _set_icon(button: Button, icon_name: StringName) -> void:
 
 func _button(row: HBoxContainer, text: String, tooltip: String, on_pressed: Callable) -> Button:
 	var b := Button.new()
+	b.theme_type_variation = &"FlatButton" # no background until hovered, like the editor's own toolbars
 	b.text = text
 	b.tooltip_text = tooltip
 	b.pressed.connect(on_pressed)
@@ -151,6 +152,7 @@ func _menu_button(row: HBoxContainer, tooltip: String) -> MenuButton:
 	var m := MenuButton.new()
 	m.text = "⋮" # until the editor theme gives it the icon (see _notification)
 	m.flat = false
+	m.theme_type_variation = &"FlatMenuButton"
 	m.tooltip_text = tooltip
 	row.add_child(m)
 	return m
