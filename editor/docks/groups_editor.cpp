@@ -928,6 +928,7 @@ GroupsEditor::GroupsEditor() {
 	holder->add_child(mc);
 
 	tree = memnew(Tree);
+	tree->set_text_overrun_fade(true);
 	tree->set_auto_translate_mode(AUTO_TRANSLATE_MODE_DISABLED);
 	tree->set_hide_root(true);
 	tree->set_allow_rmb_select(true);

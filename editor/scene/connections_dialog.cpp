@@ -1787,6 +1787,7 @@ ConnectionsDock::ConnectionsDock() {
 	holder->add_child(mc);
 
 	tree = memnew(ConnectionsDockTree);
+	tree->set_text_overrun_fade(true);
 	tree->set_accessibility_name(TTRC("Connections"));
 	tree->set_auto_translate_mode(AUTO_TRANSLATE_MODE_DISABLED);
 	tree->set_columns(1);
