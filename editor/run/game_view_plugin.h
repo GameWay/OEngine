@@ -43,6 +43,7 @@ class ButtonGroup;
 class MarginContainer;
 class EditorToolbarGroup;
 class EmbeddedProcessBase;
+class MenuButton;
 class VSeparator;
 class WindowWrapper;
 class ScriptEditorDebugger;

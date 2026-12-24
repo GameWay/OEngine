@@ -978,6 +978,23 @@ void FindInFilesContainer::_create_symbol_control(const String &p_symbol, const 
 	ERR_FAIL_COND(scr.is_null());
 	exts.insert(scr->get_language()->get_extension());
 
+	// OEngine: Find Usages lists only resolved matches, which scenes can't provide.
+	if (!p_usages && p_lookup.type == EditorLanguage::LookupResult::Type::CLASS_PROPERTY) {
+		const Ref<Script> script = ResourceLoader::load(p_lookup.script_path);
+
+		List<PropertyInfo> script_properties;
+		script->get_script_property_list(&script_properties);
+		for (const PropertyInfo &pi : script_properties) {
+			if (pi.name == p_symbol) {
+				if (pi.usage & PROPERTY_USAGE_STORAGE) {
+					// The renamed symbol is an exported variable, so also search in scenes.
+					exts.insert("tscn");
+				}
+				break;
+			}
+		}
+	}
+
 	FindInFilesSearch *finder = new_panel->get_finder();
 	finder->set_search_text(p_symbol);
 	finder->set_match_case(true);
@@ -1081,6 +1098,12 @@ void FindInFilesResultsPanel::_on_result_found(const String &p_fpath, int p_line
 	Ref<Texture2D> remove_texture = get_editor_theme_icon(SNAME("Close"));
 	Ref<Texture2D> replace_texture = get_editor_theme_icon(SNAME("ReplaceText"));
 
+	bool is_renaming = !symbol_rename.script_path.is_empty();
+	bool is_scene = p_fpath.has_extension("tscn");
+	if (is_renaming && is_scene && p_begin > 0) {
+		return;
+	}
+
 	HashMap<String, TreeItem *>::Iterator E = file_items.find(p_fpath);
 	if (!E) {
 		file_item = results_display->create_item();
@@ -1137,8 +1160,9 @@ void FindInFilesResultsPanel::_on_result_found(const String &p_fpath, int p_line
 		_update_replace_item(item, r);
 
 		bool check_item = true;
-		if (!symbol_rename.script_path.is_empty()) {
-			check_item = _is_symbol_occurrence(symbol_rename, p_fpath, p_line_number, p_begin, p_end);
+		if (is_renaming) {
+			// Matches in scenes can't be resolved to the symbol, so they are left for the user to check.
+			check_item = !is_scene && _is_symbol_occurrence(symbol_rename, p_fpath, p_line_number, p_begin, p_end);
 		}
 		item->set_cell_mode(0, TreeItem::CELL_MODE_CHECK);
 		item->set_checked(0, check_item);
