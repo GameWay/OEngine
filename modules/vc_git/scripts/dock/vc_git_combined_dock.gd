@@ -9,15 +9,13 @@ const SplitMemory := preload("../util/split_memory.gd")
 
 const VIEW_SETTING_KEY := "combined_view"
 const SIDEBAR_WIDTH := 240
-## Below this width (a side dock) the view buttons go in a row on top and Branches becomes a view of its own.
-const WIDE_MIN_WIDTH := 720
-const VIEWS := ["changes", "history", "branches", "console"]
-const VIEW_TITLES := {"changes": "File Status", "history": "History", "branches": "Branches", "console": "Console"}
-const VIEW_ICONS := {"changes": &"Edit", "history": &"History", "branches": &"GuiTreeArrowRight", "console": &"Terminal"}
+## Branches is not one of them: it always sits in the sidebar.
+const VIEWS := ["changes", "history", "console"]
+const VIEW_TITLES := {"changes": "File Status", "history": "History", "console": "Console"}
+const VIEW_ICONS := {"changes": &"Edit", "history": &"History", "console": &"Terminal"}
 const VIEW_TOOLTIPS := {
 	"changes": "Changed files, staging and the commit box",
 	"history": "Commit graph of the whole repository",
-	"branches": "Local and remote branches, tags, stashes and remotes",
 	"console": "Every git command the plugin ran, and a prompt for your own",
 }
 
@@ -38,7 +36,6 @@ var _sidebar_panel: PanelContainer
 var _toolbar: PanelContainer
 ## The sync bar.
 var _toolbar_row: HBoxContainer
-var _buttons: BoxContainer
 var _views: TabContainer
 ## _views over _commit_panel.
 var _view_split: VSplitContainer
@@ -48,8 +45,7 @@ var _view_buttons := {}
 ## Number of changed files, right-aligned on the File Status button.
 var _changes_badge: Label
 var _headers: Array[Label] = []
-var _wide := true
-## The view shown last, besides Branches while it sits in the sidebar.
+## The view shown last.
 var _view := "changes"
 
 
@@ -108,13 +104,9 @@ func _init(panels: Dictionary) -> void:
 	SplitMemory.keep_offset(split, "combined_sidebar")
 
 	_sidebar.add_child(_header("Workspace"))
-	var gap := Control.new()
-	gap.custom_minimum_size.y = UiScale.px(8)
-	_sidebar.add_child(gap) # Branches below brings its own BRANCHES / TAGS / … headers
-
-	_buttons = BoxContainer.new()
-	_buttons.add_theme_constant_override("separation", int(UiScale.px(1)))
-	_buttons.size_flags_vertical = SIZE_SHRINK_BEGIN # in the toolbar, level with the sync bar's buttons
+	var buttons := VBoxContainer.new()
+	buttons.add_theme_constant_override("separation", int(UiScale.px(1)))
+	_sidebar.add_child(buttons)
 	var group := ButtonGroup.new()
 	for view: String in VIEWS:
 		var button := Button.new()
@@ -125,8 +117,11 @@ func _init(panels: Dictionary) -> void:
 		button.alignment = HORIZONTAL_ALIGNMENT_LEFT
 		button.custom_minimum_size.y = UiScale.px(26)
 		button.pressed.connect(show_view.bind(view))
-		_buttons.add_child(button)
+		buttons.add_child(button)
 		_view_buttons[view] = button
+	var gap := Control.new()
+	gap.custom_minimum_size.y = UiScale.px(8)
+	_sidebar.add_child(gap) # Branches below brings its own BRANCHES / TAGS / … headers
 
 	_changes_badge = Label.new()
 	_changes_badge.set_anchors_and_offsets_preset(PRESET_RIGHT_WIDE)
@@ -140,17 +135,14 @@ func _init(panels: Dictionary) -> void:
 	_set_change_count(panels["changes"].change_count)
 	panels["changes"].changes_counted.connect(_set_change_count)
 
+	for panel: Control in panels.values():
+		panel.visible = true # the tab containers they came from hid all but the current one
+		panel.size_flags_vertical = SIZE_EXPAND_FILL
+	_sidebar.add_child(panels["branches"])
 	for view: String in VIEWS:
-		panels[view].visible = true # the tab containers they came from hid all but the current one
-		panels[view].size_flags_vertical = SIZE_EXPAND_FILL
 		_views.add_child(panels[view])
-	_view = Settings.get_value(VIEW_SETTING_KEY, "changes")
-	_arrange()
-	resized.connect(func() -> void:
-		if (size.x >= UiScale.px(WIDE_MIN_WIDTH)) != _wide:
-			_wide = not _wide
-			_arrange()
-	)
+	var saved_view: String = Settings.get_value(VIEW_SETTING_KEY, "changes")
+	show_view(saved_view if saved_view in VIEWS else "changes") # older versions could save "branches"
 
 
 ## Small dimmed section title, like SourceTree's WORKSPACE.
@@ -252,37 +244,6 @@ func _set_change_count(count: int) -> void:
 	_changes_badge.text = str(count) if count > 0 else ""
 
 
-## The sidebar is always there, except in a pane too narrow for it.
-func _has_sidebar() -> bool:
-	return _wide
-
-
-## Wide: buttons and Branches in a sidebar left of the views. Narrow: buttons in a row above, and Branches a view like the rest.
-func _arrange() -> void:
-	var sidebar := _has_sidebar()
-	var branches: Control = _panels["branches"]
-	if _buttons.get_parent() != null:
-		_buttons.get_parent().remove_child(_buttons)
-	branches.get_parent().remove_child(branches)
-	_buttons.vertical = sidebar
-	_view_buttons["branches"].visible = not sidebar
-	_changes_badge.visible = sidebar # would sit on top of the title in a row
-	for button: Button in _view_buttons.values():
-		button.size_flags_horizontal = SIZE_FILL if _wide else SIZE_EXPAND_FILL
-		button.clip_text = not _wide # four titles in a row would otherwise hold the side dock wider than it is
-	if sidebar:
-		_sidebar.add_child(_buttons)
-		_sidebar.move_child(_buttons, 1)
-		_sidebar.add_child(branches)
-		branches.visible = true # a TabContainer hid it as a background tab
-	else:
-		_views.add_child(branches)
-		_layout.add_child(_buttons)
-		_layout.move_child(_buttons, _toolbar.get_index() + 1)
-	_sidebar_panel.visible = sidebar
-	show_view("changes" if sidebar and _view == "branches" else _view)
-
-
 ## Shortcut resources by command key (see plugin.gd), shown in the buttons' tooltips; a button also runs its shortcut itself while visible.
 func use_shortcuts(shortcuts: Dictionary) -> void:
 	if _panels.is_empty():
@@ -291,12 +252,10 @@ func use_shortcuts(shortcuts: Dictionary) -> void:
 		_view_buttons[view].shortcut = shortcuts.get("show_" + view)
 
 
-## Brings "changes", "history", "branches" or "console" to front.
+## Brings "changes", "history" or "console" to front; "branches" is always visible in the sidebar, so it changes nothing.
 func show_view(view: String) -> void:
 	if _views == null or not view in VIEWS:
 		return
-	if view == "branches" and _has_sidebar():
-		return # always visible in the sidebar
 	_view = view
 	_style_view_surface()
 	_views.current_tab = _panels[view].get_index()
@@ -324,7 +283,7 @@ func detach_panels() -> Dictionary:
 
 ## Selecting a branch, tag or stash in the sidebar shows its commit in History, like SourceTree.
 func _on_ref_selected(ref: String) -> void:
-	if not _has_sidebar() or _view != "history":
+	if _view != "history":
 		return
 	var oid: String = _panels["history"]._repo.resolve_commit(ref)
 	if not oid.is_empty():
