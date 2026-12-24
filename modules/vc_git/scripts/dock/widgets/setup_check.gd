@@ -36,6 +36,7 @@ func _init(repo: RefCounted) -> void:
 	where.text = repo.get_repo_root()
 	where.modulate.a = 0.6
 	where.clip_text = true
+	where.text_overrun_fade = true
 	layout.add_child(where)
 	var scroll := ScrollContainer.new()
 	scroll.size_flags_vertical = Control.SIZE_EXPAND_FILL

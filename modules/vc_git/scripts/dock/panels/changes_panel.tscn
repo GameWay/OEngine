@@ -42,6 +42,7 @@ layout_mode = 2
 size_flags_horizontal = 3
 tooltip_text = "Active changelist — Commit commits exactly this changelist's files"
 clip_text = true
+text_overrun_fade = true
 fit_to_longest_item = false
 
 [node name="NewChangelistButton" type="Button" parent="Layout/Split/Left/ChangelistRow" unique_id=1719083079]
@@ -98,6 +99,7 @@ layout_mode = 2
 size_flags_horizontal = 3
 horizontal_alignment = 1
 clip_text = true
+text_overrun_fade = true
 text_overrun_behavior = 3
 
 [node name="CommitButton" type="Button" parent="Layout/Split/Left/CommitRow" unique_id=895953307]

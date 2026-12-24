@@ -76,6 +76,7 @@ func _init(repo: RefCounted) -> void:
 	_where = Label.new()
 	_where.modulate.a = 0.6
 	_where.clip_text = true
+	_where.text_overrun_fade = true
 	_where.size_flags_horizontal = Control.SIZE_EXPAND_FILL
 	top.add_child(_where)
 	_filter = LineEdit.new()
@@ -143,6 +144,7 @@ func _init(repo: RefCounted) -> void:
 	_note = Label.new()
 	_note.size_flags_horizontal = Control.SIZE_EXPAND_FILL
 	_note.clip_text = true
+	_note.text_overrun_fade = true
 	_note.modulate.a = 0.7
 	bar.add_child(_note)
 	_restore = Button.new()

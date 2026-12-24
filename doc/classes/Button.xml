@@ -77,6 +77,9 @@
 		<member name="text_overrun_behavior" type="int" setter="set_text_overrun_behavior" getter="get_text_overrun_behavior" enum="TextServer.OverrunBehavior" default="0">
 			Sets the clipping behavior when the text exceeds the node's bounding rectangle.
 		</member>
+		<member name="text_overrun_fade" type="bool" setter="set_text_overrun_fade" getter="is_text_overrun_fade_enabled" default="false">
+			If [code]true[/code], single-line text that doesn't fit fades out at the edge instead of being cut or ending with an ellipsis. Only visible when the text is allowed to overflow (see [member clip_text] and [member text_overrun_behavior]). Right-to-left text and text with an outline are not affected.
+		</member>
 		<member name="vertical_icon_alignment" type="int" setter="set_vertical_icon_alignment" getter="get_vertical_icon_alignment" enum="VerticalAlignment" default="1">
 			Specifies if the icon should be aligned vertically to the top, bottom, or center of a button. Uses the same [enum VerticalAlignment] constants as the text alignment. If centered horizontally and vertically, text will draw on top of the icon.
 		</member>

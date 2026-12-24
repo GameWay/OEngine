@@ -2194,18 +2194,12 @@ bool Tree::_draw_cell_text_faded(const TreeItem::Cell &p_cell, const RID &p_ci, 
 		return false;
 	}
 	const RID line = p_cell.text_buf->get_line_rid(0);
-	if (TS->shaped_text_get_inferred_direction(line) == TextServer::DIRECTION_RTL) {
-		return false;
-	}
+	const float ascent = TS->shaped_text_get_ascent(line);
 	// The cell can continue past the edge of the view, when the tree scrolls horizontally.
 	const float width = MIN(p_cell.text_buf->get_width(), float(_get_content_rect().get_end().x - p_pos.x));
-	if (width <= 0.0f || (TS->shaped_text_get_trim_pos(line) < 0 && TS->shaped_text_get_width(line) <= width + 0.5f)) {
+	if (!TextLine::draw_shaped_overrun_faded(line, p_ci, p_pos + Point2(0, ascent), width, p_color)) {
 		return false;
 	}
-
-	const float ascent = TS->shaped_text_get_ascent(line);
-	const float fade_width = MIN(2.0f * (ascent + TS->shaped_text_get_descent(line)), width * 0.5f);
-	TextLine::draw_shaped_faded(line, p_ci, p_pos + Point2(0, ascent), width, fade_width, p_color);
 
 	if (p_cell.custom_suffix_color && !p_cell.suffix.is_empty()) {
 		// The suffix is an inline object at the end of the line (see update_item_cell()).
@@ -2221,6 +2215,7 @@ bool Tree::_draw_cell_text_faded(const TreeItem::Cell &p_cell, const RID &p_ci, 
 			Ref<TextLine> suffix;
 			suffix.instantiate();
 			suffix->add_string(p_cell.suffix, font, font_size);
+			const float fade_width = MIN(2.0f * (ascent + TS->shaped_text_get_descent(line)), width * 0.5f);
 			TextLine::draw_shaped_faded(suffix->get_rid(), p_ci, p_pos + Point2(suffix_x, ascent), width - suffix_x, fade_width, p_cell.suffix_color);
 		}
 	}
@@ -5796,6 +5791,13 @@ void Tree::_notification(int p_what) {
 						}
 					}
 
+					if (text_overrun_fade && !cache.rtl && theme_cache.font_outline_size <= 0 && columns[i].text_buf->get_line_count() == 1) {
+						const RID line = columns[i].text_buf->get_line_rid(0);
+						const Point2 baseline = Point2(tbrect.position.x + sb->get_offset().x, text_pos.y + TS->shaped_text_get_ascent(line));
+						if (TextLine::draw_shaped_overrun_faded(line, header_ci, baseline, clip_w, theme_cache.title_button_color)) {
+							continue;
+						}
+					}
 					if (theme_cache.font_outline_size > 0 && theme_cache.font_outline_color.a > 0) {
 						columns[i].text_buf->draw_outline(header_ci, text_pos, theme_cache.font_outline_size, theme_cache.font_outline_color);
 					}

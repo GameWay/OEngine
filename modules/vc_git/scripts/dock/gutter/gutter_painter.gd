@@ -2,6 +2,7 @@
 extends RefCounted
 
 const GitIcons := preload("../../util/git_icons.gd")
+const FadeText := preload("../../util/fade_text.gd")
 
 ## line (1-based) -> {"type": "added"|"modified"|"deleted_before"|"deleted_after", "region": index into diff_gutter.gd's META_REGIONS}.
 const META_FLAGS := "vc_git_diff_flags"
@@ -92,7 +93,7 @@ static func draw_blame(line: int, _gutter: int, region: Rect2, code_edit: CodeEd
 	var color: Color = GitIcons.COLOR_MODIFIED if String(entry["oid"]).is_empty() else code_edit.get_theme_color("font_color")
 	# Every line is labelled; repeats of the line above are dimmed so each commit's first line still stands out.
 	color.a = 0.55 if starts_run else 0.22
-	code_edit.draw_string(font, Vector2(region.position.x + 4, baseline), blame_label(entry), HORIZONTAL_ALIGNMENT_LEFT, region.size.x - 10, font_size, color)
+	FadeText.draw(code_edit, font, font_size, blame_label(entry), Vector2(region.position.x + 4, baseline), region.size.x - 10, color)
 
 
 static func blame_label(entry: Dictionary) -> String:

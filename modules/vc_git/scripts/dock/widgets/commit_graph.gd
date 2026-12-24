@@ -11,6 +11,7 @@ signal refs_dropped(refs: PackedStringArray, target_oid: String)
 
 const Settings := preload("../../util/settings.gd")
 const UiScale := preload("../../util/ui_scale.gd")
+const FadeText := preload("../../util/fade_text.gd")
 
 ## Pixel metrics, scaled by the editor's display scale (vars, not consts, for that reason).
 var ROW_HEIGHT := UiScale.px(28.0)
@@ -279,22 +280,6 @@ static func _badge_label(names: PackedStringArray) -> String:
 	return "%s +%d" % [names[0], names.size() - 1]
 
 
-## Draws text from its baseline; one wider than max_width fades out there, like the editor's trees (Tree.text_overrun_fade). Returns the width it takes.
-func _draw_text(font: Font, font_size: int, text: String, baseline: Vector2, max_width: float, color: Color) -> float:
-	if text.is_empty() or max_width <= 0.0:
-		return 0.0
-	var width := font.get_string_size(text, HORIZONTAL_ALIGNMENT_LEFT, -1, font_size).x
-	if width <= max_width:
-		draw_string(font, baseline, text, HORIZONTAL_ALIGNMENT_LEFT, -1, font_size, color)
-		return width
-	var line := TextLine.new()
-	line.add_string(text, font, font_size)
-	line.text_overrun_behavior = TextServer.OVERRUN_NO_TRIMMING
-	line.width = max_width
-	line.draw_faded(get_canvas_item(), baseline - Vector2(0, line.get_line_ascent()), minf(2.0 * font.get_height(font_size), max_width * 0.5), color)
-	return max_width
-
-
 ## "25 minutes ago", falling back to a "DD.MM.YYYY, HH:MM" stamp once
 ## it's more than a week old.
 static func format_absolute_time(unix_time: int) -> String:
@@ -382,8 +367,8 @@ func _draw() -> void:
 			var worktree_baseline := _row_y(row) + font_size * 0.35
 			var bold := get_theme_font("bold", "EditorFonts")
 			var title_font: Font = bold if bold != null else font
-			var note_x := text_x + _draw_text(title_font, font_size, entry["summary"], Vector2(text_x, worktree_baseline), message_max_width, Color.WHITE) + BADGE_GAP
-			_draw_text(font, font_size, entry.get("note", ""), Vector2(note_x, worktree_baseline), text_x + message_max_width - note_x, WORKTREE_COLOR)
+			var note_x := text_x + FadeText.draw(self, title_font, font_size, entry["summary"], Vector2(text_x, worktree_baseline), message_max_width, Color.WHITE) + BADGE_GAP
+			FadeText.draw(self, font, font_size, entry.get("note", ""), Vector2(note_x, worktree_baseline), text_x + message_max_width - note_x, WORKTREE_COLOR)
 			continue
 		if entry.has("stash"):
 			draw_rect(Rect2(dot - Vector2.ONE * DOT_RADIUS, Vector2.ONE * DOT_RADIUS * 2.0), STASH_COLOR, false, 1.5)
@@ -416,17 +401,19 @@ func _draw() -> void:
 
 		var summary: String = entry["summary"]
 		var message_width_budget := message_max_width - total_badge_width
-		var shown_width := _draw_text(font, font_size, summary, Vector2(text_x, baseline_y), message_width_budget, message_color)
+		var shown_width := FadeText.draw(self, font, font_size, summary, Vector2(text_x, baseline_y), message_width_budget, message_color)
 
 		if not badges.is_empty():
 			var badge_x := text_x + shown_width + BADGE_GAP
 			for b in badges:
-				var badge_rect := Rect2(badge_x, _row_y(entry["row"]) - font_size * 0.65, b["width"], font_size * 1.3)
+				var badge_width := minf(b["width"], text_x + message_max_width - badge_x) # stays out of the columns on the right
+				if badge_width <= BADGE_PADDING * 2:
+					break
+				var badge_rect := Rect2(badge_x, _row_y(entry["row"]) - font_size * 0.65, badge_width, font_size * 1.3)
 				draw_rect(badge_rect, b["bg"])
 				if b.get("branches", false):
 					_badge_rects[row] = badge_rect
-				draw_string(font, Vector2(badge_x + BADGE_PADDING, baseline_y), b["text"],
-						HORIZONTAL_ALIGNMENT_LEFT, -1, font_size, b["fg"])
+				FadeText.draw(self, font, font_size, b["text"], Vector2(badge_x + BADGE_PADDING, baseline_y), badge_width - BADGE_PADDING * 2 + 0.5, b["fg"])
 				badge_x += b["width"] + BADGE_GAP
 
 		for column in _visible_columns:
@@ -434,13 +421,13 @@ func _draw() -> void:
 			var cell_pos := Vector2(col_x[column], baseline_y)
 			match column:
 				"hash":
-					draw_string(font, cell_pos, String(entry["oid"]).substr(0, 7), HORIZONTAL_ALIGNMENT_LEFT, width - COLUMN_GAP, font_size, HASH_COLOR)
+					FadeText.draw(self, font, font_size, String(entry["oid"]).substr(0, 7), cell_pos, width - COLUMN_GAP, HASH_COLOR)
 				"author":
-					_draw_text(font, font_size, entry.get("author_name", ""), cell_pos, width - COLUMN_GAP, AUTHOR_COLOR)
+					FadeText.draw(self, font, font_size, entry.get("author_name", ""), cell_pos, width - COLUMN_GAP, AUTHOR_COLOR)
 				"date":
 					var time := int(entry.get("time", 0))
 					var date_text := format_absolute_time(time) if _absolute_dates else format_relative_time(time, now)
-					_draw_text(font, font_size, date_text, cell_pos, width, DATE_COLOR)
+					FadeText.draw(self, font, font_size, date_text, cell_pos, width, DATE_COLOR)
 
 
 ## Visible column whose left divider is within DIVIDER_HIT_MARGIN of local x, or "".

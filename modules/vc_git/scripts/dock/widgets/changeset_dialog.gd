@@ -28,6 +28,7 @@ func _init() -> void:
 	_summary = Label.new()
 	_summary.modulate.a = 0.75
 	_summary.clip_text = true
+	_summary.text_overrun_fade = true
 	layout.add_child(_summary)
 
 	var split := HSplitContainer.new()

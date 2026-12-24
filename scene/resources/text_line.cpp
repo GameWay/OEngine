@@ -464,6 +464,19 @@ void TextLine::draw_shaped_faded(const RID &p_shaped, const RID &p_canvas, const
 	}
 }
 
+// Returns false, drawing nothing, when the text fits in p_width or can't be faded (right-to-left or vertical).
+bool TextLine::draw_shaped_overrun_faded(const RID &p_shaped, const RID &p_canvas, const Vector2 &p_pos, float p_width, const Color &p_color) {
+	if (p_width <= 0.0f || TS->shaped_text_get_orientation(p_shaped) != TextServer::ORIENTATION_HORIZONTAL || TS->shaped_text_get_inferred_direction(p_shaped) == TextServer::DIRECTION_RTL) {
+		return false;
+	}
+	if (TS->shaped_text_get_trim_pos(p_shaped) < 0 && TS->shaped_text_get_width(p_shaped) <= p_width + 0.5f) {
+		return false;
+	}
+	const float height = TS->shaped_text_get_ascent(p_shaped) + TS->shaped_text_get_descent(p_shaped);
+	draw_shaped_faded(p_shaped, p_canvas, p_pos, p_width, MIN(2.0f * height, p_width * 0.5f), p_color);
+	return true;
+}
+
 void TextLine::draw_faded(RID p_canvas, const Vector2 &p_pos, float p_fade_width, const Color &p_color, float p_oversampling) const {
 	_shape();
 

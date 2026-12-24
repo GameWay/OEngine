@@ -55,6 +55,7 @@ func open(code_edit: CodeEdit, regions: Array, index: int, rel_path: String) -> 
 	title.modulate.a = 0.75
 	title.size_flags_horizontal = SIZE_EXPAND_FILL
 	title.clip_text = true
+	title.text_overrun_fade = true
 	toolbar.add_child(title)
 	_add_button(toolbar, "Rollback", "Reload", "Put the HEAD version of these lines back in the editor (undo with Ctrl/Cmd+Z)", true, func() -> void: rollback_requested.emit())
 	_add_button(toolbar, "Show in Changes", "", "Open this hunk in the Changes panel, where it can be staged", true, func() -> void: show_in_changes_requested.emit())

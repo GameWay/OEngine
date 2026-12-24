@@ -56,6 +56,7 @@ func _init() -> void:
 
 	_branch_button = MenuButton.new()
 	_branch_button.flat = false
+	_branch_button.text_overrun_fade = true
 	_branch_button.tooltip_text = "Current branch — click to switch"
 	_branch_button.about_to_popup.connect(_fill_branch_menu)
 	_branch_button.get_popup().id_pressed.connect(_on_branch_menu_id_pressed)
@@ -68,6 +69,7 @@ func _init() -> void:
 	_upstream_label = Label.new()
 	_upstream_label.size_flags_horizontal = SIZE_EXPAND_FILL
 	_upstream_label.clip_text = true
+	_upstream_label.text_overrun_fade = true
 	_upstream_label.text_overrun_behavior = TextServer.OVERRUN_TRIM_ELLIPSIS
 	_upstream_label.modulate.a = 0.7
 	_upstream_label.mouse_filter = Control.MOUSE_FILTER_PASS

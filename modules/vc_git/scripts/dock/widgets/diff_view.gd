@@ -92,6 +92,7 @@ func _init() -> void:
 
 	_header_label = Label.new()
 	_header_label.clip_text = true
+	_header_label.text_overrun_fade = true
 	_header_label.size_flags_horizontal = SIZE_EXPAND_FILL
 	_header_label.add_theme_color_override("font_color", Color(0.85, 0.85, 0.88))
 	_header_label.mouse_filter = Control.MOUSE_FILTER_PASS

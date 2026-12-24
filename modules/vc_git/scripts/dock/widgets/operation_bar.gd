@@ -16,6 +16,7 @@ func _init() -> void:
 	_label = Label.new()
 	_label.size_flags_horizontal = SIZE_EXPAND_FILL
 	_label.clip_text = true
+	_label.text_overrun_fade = true
 	_label.text_overrun_behavior = TextServer.OVERRUN_TRIM_ELLIPSIS
 	add_child(_label)
 

@@ -31,6 +31,7 @@ func _init() -> void:
 	hint.modulate.a = 0.6
 	hint.size_flags_horizontal = SIZE_EXPAND_FILL
 	hint.clip_text = true
+	hint.text_overrun_fade = true
 	bar.add_child(hint)
 	var copy := Button.new()
 	copy.text = "Copy"

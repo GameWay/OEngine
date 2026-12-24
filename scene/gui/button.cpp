@@ -33,6 +33,7 @@
 #include "core/object/callable_mp.h"
 #include "core/object/class_db.h"
 #include "scene/gui/dialogs.h"
+#include "scene/resources/text_line.h"
 #include "scene/theme/theme_db.h"
 #include "servers/display/accessibility_server.h"
 
@@ -471,6 +472,12 @@ void Button::_notification(int p_what) {
 				if (outline_size > 0 && font_outline_color.a > 0.0f) {
 					text_buf->draw_outline(ci, text_ofs, outline_size, font_outline_color);
 				}
+				if (text_overrun_fade && outline_size <= 0 && text_buf->get_line_count() == 1) {
+					const RID line = text_buf->get_line_rid(0);
+					if (TextLine::draw_shaped_overrun_faded(line, ci, text_ofs + Point2(0, TS->shaped_text_get_ascent(line)), text_buf_width, font_color)) {
+						break;
+					}
+				}
 				text_buf->draw(ci, text_ofs, font_color);
 			}
 		} break;
@@ -598,6 +605,18 @@ void Button::set_text_overrun_behavior(TextServer::OverrunBehavior p_behavior) {
 
 TextServer::OverrunBehavior Button::get_text_overrun_behavior() const {
 	return overrun_behavior;
+}
+
+void Button::set_text_overrun_fade(bool p_enable) {
+	if (text_overrun_fade == p_enable) {
+		return;
+	}
+	text_overrun_fade = p_enable;
+	queue_redraw();
+}
+
+bool Button::is_text_overrun_fade_enabled() const {
+	return text_overrun_fade;
 }
 
 void Button::set_text(const String &p_text) {
@@ -795,6 +814,8 @@ void Button::_bind_methods() {
 	ClassDB::bind_method(D_METHOD("get_text"), &Button::get_text);
 	ClassDB::bind_method(D_METHOD("set_text_overrun_behavior", "overrun_behavior"), &Button::set_text_overrun_behavior);
 	ClassDB::bind_method(D_METHOD("get_text_overrun_behavior"), &Button::get_text_overrun_behavior);
+	ClassDB::bind_method(D_METHOD("set_text_overrun_fade", "enable"), &Button::set_text_overrun_fade);
+	ClassDB::bind_method(D_METHOD("is_text_overrun_fade_enabled"), &Button::is_text_overrun_fade_enabled);
 	ClassDB::bind_method(D_METHOD("set_autowrap_mode", "autowrap_mode"), &Button::set_autowrap_mode);
 	ClassDB::bind_method(D_METHOD("get_autowrap_mode"), &Button::get_autowrap_mode);
 	ClassDB::bind_method(D_METHOD("set_autowrap_trim_flags", "autowrap_trim_flags"), &Button::set_autowrap_trim_flags);
@@ -825,6 +846,7 @@ void Button::_bind_methods() {
 	ADD_GROUP("Text Behavior", "");
 	ADD_PROPERTY(PropertyInfo(Variant::INT, "alignment", PROPERTY_HINT_ENUM, "Left,Center,Right"), "set_text_alignment", "get_text_alignment");
 	ADD_PROPERTY(PropertyInfo(Variant::INT, "text_overrun_behavior", PROPERTY_HINT_ENUM, "Trim Nothing,Trim Characters,Trim Words,Ellipsis (6+ Characters),Word Ellipsis (6+ Characters),Ellipsis (Always),Word Ellipsis (Always)"), "set_text_overrun_behavior", "get_text_overrun_behavior");
+	ADD_PROPERTY(PropertyInfo(Variant::BOOL, "text_overrun_fade"), "set_text_overrun_fade", "is_text_overrun_fade_enabled");
 	ADD_PROPERTY(PropertyInfo(Variant::INT, "autowrap_mode", PROPERTY_HINT_ENUM, "Off,Arbitrary,Word,Word (Smart)"), "set_autowrap_mode", "get_autowrap_mode");
 	ADD_PROPERTY(PropertyInfo(Variant::INT, "autowrap_trim_flags", PROPERTY_HINT_FLAGS, vformat("Trim Spaces After Break:%d,Trim Spaces Before Break:%d", TextServer::BREAK_TRIM_START_EDGE_SPACES, TextServer::BREAK_TRIM_END_EDGE_SPACES)), "set_autowrap_trim_flags", "get_autowrap_trim_flags");
 	ADD_PROPERTY(PropertyInfo(Variant::BOOL, "clip_text"), "set_clip_text", "get_clip_text");

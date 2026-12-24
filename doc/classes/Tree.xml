@@ -410,7 +410,7 @@
 			Allows single or multiple selection.
 		</member>
 		<member name="text_overrun_fade" type="bool" setter="set_text_overrun_fade" getter="is_text_overrun_fade_enabled" default="false">
-			If [code]true[/code], single-line cell text that doesn't fit its cell or the visible part of the tree fades out at the edge instead of being cut or ending with an ellipsis. Right-to-left text and text with an outline are not affected.
+			If [code]true[/code], single-line cell text and column titles that don't fit their cell or the visible part of the tree fade out at the edge instead of being cut or ending with an ellipsis. Right-to-left text and text with an outline are not affected.
 		</member>
 		<member name="tile_scroll_hint" type="bool" setter="set_tile_scroll_hint" getter="is_scroll_hint_tiled" default="false">
 			If [code]true[/code], the scroll hint texture will be tiled instead of stretched. See [member scroll_hint_mode].

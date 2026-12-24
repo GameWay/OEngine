@@ -35,6 +35,7 @@ func _init(operation_bar: Control) -> void:
 	_label = Label.new()
 	_label.size_flags_horizontal = SIZE_EXPAND_FILL
 	_label.clip_text = true
+	_label.text_overrun_fade = true
 	_label.mouse_filter = Control.MOUSE_FILTER_PASS
 	row.add_child(_label)
 

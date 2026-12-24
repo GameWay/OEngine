@@ -168,6 +168,7 @@ func _build_toolbar() -> void:
 	_branch_option.fit_to_longest_item = false
 	_branch_option.custom_minimum_size.x = UiScale.px(150)
 	_branch_option.clip_text = true
+	_branch_option.text_overrun_fade = true
 	_branch_option.item_selected.connect(func(_i: int) -> void: refresh())
 	toolbar.add_child(_branch_option)
 	toolbar.move_child(_branch_option, 0)
@@ -199,6 +200,7 @@ func _build_toolbar() -> void:
 	_path_label = Label.new()
 	_path_label.modulate = Color(0.95, 0.85, 0.55)
 	_path_label.clip_text = true
+	_path_label.text_overrun_fade = true
 	_path_label.custom_minimum_size.x = UiScale.px(60)
 	_path_label.size_flags_horizontal = SIZE_SHRINK_BEGIN
 	_path_chip.add_child(_path_label)
@@ -271,6 +273,7 @@ func _build_file_diff() -> void:
 	_file_diff_label = Label.new()
 	_file_diff_label.size_flags_horizontal = SIZE_EXPAND_FILL
 	_file_diff_label.clip_text = true
+	_file_diff_label.text_overrun_fade = true
 	_file_diff_label.modulate.a = 0.75
 	header.add_child(_file_diff_label)
 	var close := Button.new()

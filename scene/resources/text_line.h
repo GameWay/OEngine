@@ -121,6 +121,7 @@ public:
 
 	// OEngine: overflowing text fades out at the edge instead of ending with an ellipsis.
 	static void draw_shaped_faded(const RID &p_shaped, const RID &p_canvas, const Vector2 &p_pos, float p_width, float p_fade_width, const Color &p_color, float p_oversampling = 0.0);
+	static bool draw_shaped_overrun_faded(const RID &p_shaped, const RID &p_canvas, const Vector2 &p_pos, float p_width, const Color &p_color);
 	void draw_faded(RID p_canvas, const Vector2 &p_pos, float p_fade_width, const Color &p_color = Color(1, 1, 1), float p_oversampling = 0.0) const;
 
 	int hit_test(float p_coords) const;

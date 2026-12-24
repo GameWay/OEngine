@@ -47,6 +47,7 @@ private:
 	bool clip = false;
 	String el_char = U"…";
 	TextServer::OverrunBehavior overrun_behavior = TextServer::OVERRUN_NO_TRIMMING;
+	bool text_overrun_fade = false;
 	mutable Size2 minsize;
 	bool uppercase = false;
 
@@ -194,6 +195,9 @@ public:
 
 	void set_text_overrun_behavior(TextServer::OverrunBehavior p_behavior);
 	TextServer::OverrunBehavior get_text_overrun_behavior() const;
+
+	void set_text_overrun_fade(bool p_enable);
+	bool is_text_overrun_fade_enabled() const;
 
 	void set_ellipsis_char(const String &p_char);
 	String get_ellipsis_char() const;

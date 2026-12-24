@@ -33,6 +33,7 @@
 #include "core/object/callable_mp.h"
 #include "core/object/class_db.h"
 #include "scene/main/scene_tree.h"
+#include "scene/resources/text_line.h"
 #include "scene/theme/theme_db.h"
 #include "servers/display/accessibility_server.h"
 #include "servers/rendering/rendering_server.h"
@@ -966,7 +967,8 @@ void Label::_notification(int p_what) {
 						}
 
 						// Draw text.
-						{
+						const bool can_fade = text_overrun_fade && paragraphs.size() == 1 && para.lines_rid.size() == 1 && visible_chars < 0 && font_shadow_color.a == 0 && (outline_size <= 0 || font_outline_color.a == 0) && stacked_shadow_datas.is_empty() && stacked_outline_datas.is_empty();
+						if (!can_fade || !TextLine::draw_shaped_overrun_faded(line_rid, ci, Vector2(style->get_offset().x, ofs.y), get_size().width - style->get_minimum_size().width, font_color)) {
 							draw_text(rtl, ellipsis_pos, ellipsis_gl_size, ellipsis_glyphs, trim_chars, para.start, visible_chars, trim_glyphs_ltr, processed_glyphs_step, processed_glyphs, visible_glyphs, trim_glyphs_rtl, total_glyphs, ci, ofs, gl_size, trim_pos, glyphs, font_color, draw_glyph);
 						}
 
@@ -1441,6 +1443,18 @@ TextServer::OverrunBehavior Label::get_text_overrun_behavior() const {
 	return overrun_behavior;
 }
 
+void Label::set_text_overrun_fade(bool p_enable) {
+	if (text_overrun_fade == p_enable) {
+		return;
+	}
+	text_overrun_fade = p_enable;
+	queue_redraw();
+}
+
+bool Label::is_text_overrun_fade_enabled() const {
+	return text_overrun_fade;
+}
+
 void Label::set_ellipsis_char(const String &p_char) {
 	String c = p_char;
 	if (c.length() > 1) {
@@ -1590,6 +1604,8 @@ void Label::_bind_methods() {
 	ClassDB::bind_method(D_METHOD("get_tab_stops"), &Label::get_tab_stops);
 	ClassDB::bind_method(D_METHOD("set_text_overrun_behavior", "overrun_behavior"), &Label::set_text_overrun_behavior);
 	ClassDB::bind_method(D_METHOD("get_text_overrun_behavior"), &Label::get_text_overrun_behavior);
+	ClassDB::bind_method(D_METHOD("set_text_overrun_fade", "enable"), &Label::set_text_overrun_fade);
+	ClassDB::bind_method(D_METHOD("is_text_overrun_fade_enabled"), &Label::is_text_overrun_fade_enabled);
 	ClassDB::bind_method(D_METHOD("set_ellipsis_char", "char"), &Label::set_ellipsis_char);
 	ClassDB::bind_method(D_METHOD("get_ellipsis_char"), &Label::get_ellipsis_char);
 	ClassDB::bind_method(D_METHOD("set_uppercase", "enable"), &Label::set_uppercase);
@@ -1634,6 +1650,7 @@ void Label::_bind_methods() {
 
 	ADD_PROPERTY(PropertyInfo(Variant::BOOL, "clip_text"), "set_clip_text", "is_clipping_text");
 	ADD_PROPERTY(PropertyInfo(Variant::INT, "text_overrun_behavior", PROPERTY_HINT_ENUM, "Trim Nothing,Trim Characters,Trim Words,Ellipsis (6+ Characters),Word Ellipsis (6+ Characters),Ellipsis (Always),Word Ellipsis (Always)"), "set_text_overrun_behavior", "get_text_overrun_behavior");
+	ADD_PROPERTY(PropertyInfo(Variant::BOOL, "text_overrun_fade"), "set_text_overrun_fade", "is_text_overrun_fade_enabled");
 	ADD_PROPERTY(PropertyInfo(Variant::STRING, "ellipsis_char"), "set_ellipsis_char", "get_ellipsis_char");
 	ADD_PROPERTY(PropertyInfo(Variant::BOOL, "uppercase"), "set_uppercase", "is_uppercase");
 	ADD_PROPERTY(PropertyInfo(Variant::PACKED_FLOAT32_ARRAY, "tab_stops"), "set_tab_stops", "get_tab_stops");

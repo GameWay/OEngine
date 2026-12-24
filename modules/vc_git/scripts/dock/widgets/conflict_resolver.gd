@@ -154,6 +154,7 @@ func _conflict_block(idx: int, segment: Dictionary, number: int, total: int) -> 
 	header.text = "Conflict %d of %d%s" % [number, total, ("   · after: " + context) if not context.is_empty() else ""]
 	header.modulate = Color(0.95, 0.75, 0.45)
 	header.clip_text = true
+	header.text_overrun_fade = true
 	box.add_child(header)
 
 	var sides := HBoxContainer.new()
@@ -203,6 +204,7 @@ func _side_pane(caption: String, lines: PackedStringArray, tint: Color) -> Contr
 	var label := Label.new()
 	label.text = caption
 	label.clip_text = true
+	label.text_overrun_fade = true
 	label.modulate.a = 0.75
 	pane.add_child(label)
 	var edit := _code_edit("\n".join(lines), false)
