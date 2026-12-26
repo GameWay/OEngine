@@ -6,6 +6,7 @@ param(
     [string]$Configuration = 'Engine',
     [ValidateRange(1, 128)][int]$Jobs = 8,
     [switch]$FullProject,
+    [switch]$DebugFiles,
     [string]$Workspace
 )
 $ErrorActionPreference = 'Stop'
@@ -52,12 +53,23 @@ function Build-ManagedLibraries {
 }
 function Publish-Editor {
     New-Item -ItemType Directory -Force $output | Out-Null
-    foreach ($extension in @('.exe', '.pdb', '.console.exe', '.console.pdb')) {
+    foreach ($extension in @('.exe', '.console.exe')) {
         $artifact = Join-Path "$source\bin" ($variant.binary + $extension)
         if (Test-Path -LiteralPath $artifact) { Copy-Item -LiteralPath $artifact -Destination $output -Force }
     }
-    foreach ($dll in @('D3D12Core.dll', 'd3d12SDKLayers.dll')) {
-        Copy-Item -LiteralPath "$source\bin\$dll" -Destination $output -Force
+    Copy-Item -LiteralPath "$source\bin\D3D12Core.dll" -Destination $output -Force
+    # Symbols and the D3D12 debug layer are only needed for debugging. Shipping leaves them
+    # in Source\bin unless -DebugFiles is passed, and drops copies left by an earlier publish:
+    # a .pdb only matches the build it was made with.
+    $publishDebugFiles = $DebugFiles -or -not $variant.shipping
+    foreach ($name in @("$($variant.binary).pdb", "$($variant.binary).console.pdb", 'd3d12SDKLayers.dll')) {
+        $artifact = Join-Path "$source\bin" $name
+        $published = Join-Path $output $name
+        if ($publishDebugFiles) {
+            if (Test-Path -LiteralPath $artifact) { Copy-Item -LiteralPath $artifact -Destination $output -Force }
+        } elseif (Test-Path -LiteralPath $published) {
+            Remove-Item -LiteralPath $published -Force
+        }
     }
     if ($variant.mono) {
         $managedOutput = Join-Path $output 'GodotSharp'
