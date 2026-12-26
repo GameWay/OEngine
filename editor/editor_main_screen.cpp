@@ -185,6 +185,7 @@ EditorMainScreen::EditorMainScreen() :
 	grid_rect = Rect2i(2, 0, 4, 4);
 
 	set_theme_type_variation("MainScreenContainer");
+	set_clip_tabs(false);
 	set_v_size_flags(Control::SIZE_EXPAND_FILL);
 	set_draw_behind_parent(true);
 	get_tab_bar()->set_mouse_filter(Control::MOUSE_FILTER_PASS);
