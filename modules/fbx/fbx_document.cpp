@@ -757,10 +757,40 @@ Error FBXDocument::_parse_meshes(Ref<FBXState> p_state) {
 				mesh_surface_tool->create_from_triangle_arrays(array);
 				mesh_surface_tool->set_skin_weight_count(num_skin_weights == 8 ? SurfaceTool::SKIN_8_WEIGHTS : SurfaceTool::SKIN_4_WEIGHTS);
 				mesh_surface_tool->index();
-				if (generate_tangents) {
-					mesh_surface_tool->generate_tangents(/*split*/ !use_blend_shapes);
+				if (generate_tangents && !use_blend_shapes) {
+					mesh_surface_tool->generate_tangents(/*split*/ true);
 				}
 				array = mesh_surface_tool->commit_to_arrays();
+
+				// With blend shapes `ARRAY_VERTEX` holds encoded vertex indices until all shapes are processed,
+				// so keep the real positions separately.
+				Vector<Vector3> decoded_positions;
+				if (use_blend_shapes) {
+					const Vector<Vector3> encoded_positions = array[Mesh::ARRAY_VERTEX];
+					const int size = encoded_positions.size();
+					decoded_positions.resize(size);
+					Vector3 *w_positions = decoded_positions.ptrw();
+					for (int i = 0; i < size; i++) {
+						w_positions[i] = _as_vec3(fbx_mesh->vertices[_decode_vertex_index(encoded_positions[i])]);
+					}
+
+					if (generate_tangents) {
+						// Tangents depend on the triangle geometry, so generate them from the real positions.
+						// Vertices must not be split here, as blend shapes rely on the vertex count and order.
+						Array tangent_array;
+						tangent_array.resize(Mesh::ARRAY_MAX);
+						tangent_array[Mesh::ARRAY_VERTEX] = decoded_positions;
+						tangent_array[Mesh::ARRAY_NORMAL] = array[Mesh::ARRAY_NORMAL];
+						tangent_array[Mesh::ARRAY_TEX_UV] = array[Mesh::ARRAY_TEX_UV];
+						tangent_array[Mesh::ARRAY_INDEX] = array[Mesh::ARRAY_INDEX];
+
+						Ref<SurfaceTool> tangent_surface_tool;
+						tangent_surface_tool.instantiate();
+						tangent_surface_tool->create_from_triangle_arrays(tangent_array);
+						tangent_surface_tool->generate_tangents(/*split*/ false);
+						array[Mesh::ARRAY_TANGENT] = tangent_surface_tool->commit_to_arrays()[Mesh::ARRAY_TANGENT];
+					}
+				}
 
 				Array morphs;
 				//blend shapes
@@ -843,16 +873,9 @@ Error FBXDocument::_parse_meshes(Ref<FBXState> p_state) {
 					}
 				}
 
-				// Decode the original vertex positions now that we're done processing blend shapes.
+				// Restore the original vertex positions now that we're done processing blend shapes.
 				if (use_blend_shapes) {
-					Vector<Vector3> varr = array[Mesh::ARRAY_VERTEX];
-					Vector3 *w_varr = varr.ptrw();
-					const int size = varr.size();
-					for (int i = 0; i < size; i++) {
-						uint32_t vertex_index = _decode_vertex_index(w_varr[i]);
-						w_varr[i] = _as_vec3(fbx_mesh->vertices[vertex_index]);
-					}
-					array[Mesh::ARRAY_VERTEX] = varr;
+					array[Mesh::ARRAY_VERTEX] = decoded_positions;
 				}
 
 				Ref<Material> mat;
