@@ -656,28 +656,23 @@ CheckBox *Node3DEditor::_add_vertex_snap_option(Control *p_parent, const String 
 	return option;
 }
 
-SpinBox *Node3DEditor::_add_snap_field(Control *p_parent, const String &p_text, const String &p_unit, double p_min, double p_max, double p_step) {
+EditorSpinSlider *Node3DEditor::_add_snap_field(Control *p_parent, const String &p_text, const String &p_unit, double p_min, double p_max, double p_step) {
 	p_parent->add_child(memnew(Label(p_text)));
 
-	HBoxContainer *row = memnew(HBoxContainer);
-	p_parent->add_child(row);
-
-	SpinBox *field = memnew(SpinBox);
+	EditorSpinSlider *field = memnew(EditorSpinSlider);
 	field->set_min(p_min);
 	field->set_max(p_max);
 	field->set_step(p_step);
-	field->set_custom_arrow_step(1.0);
-	field->set_custom_arrow_round(true);
+	field->set_suffix(p_unit);
+	field->set_control_state(EditorSpinSlider::CONTROL_STATE_HIDE);
+	field->set_deferred_drag_mode_enabled(true); // Every change is saved to disk, so wait for the drag to end.
 	field->set_accessibility_name(p_text);
-	field->set_h_size_flags(SIZE_EXPAND_FILL);
-	// Deferred, so that SpinBox handles the submitted text first.
-	field->get_line_edit()->connect(SceneStringName(text_submitted), callable_mp((Window *)snap_options_popup, &Window::hide).unbind(1), CONNECT_DEFERRED);
-	row->add_child(field);
+	p_parent->add_child(field);
 
-	// SpinBox hides its own suffix while editing, so the unit is a separate label.
-	Label *unit = memnew(Label(p_unit));
-	unit->set_custom_minimum_size(Size2(24 * EDSCALE, 0));
-	row->add_child(unit);
+	// Close the popup on Enter. The line edit is created visible, but must only show up while editing.
+	LineEdit *line_edit = field->get_line_edit();
+	line_edit->hide();
+	line_edit->connect(SceneStringName(text_submitted), callable_mp((Window *)snap_options_popup, &Window::hide).unbind(1), CONNECT_DEFERRED);
 
 	return field;
 }
@@ -688,15 +683,10 @@ void Node3DEditor::_snap_options_button_pressed() {
 	snap_options_popup->reset_size();
 	snap_options_popup->set_position(snap_options_button->get_screen_position() + Vector2(0, snap_options_button->get_size().height));
 	snap_options_popup->popup();
-
-	// Let the user type a translate step right away.
-	LineEdit *line_edit = snap_translate->get_line_edit();
-	line_edit->grab_focus();
-	line_edit->select_all();
 }
 
 void Node3DEditor::_snap_options_popup_hidden() {
-	// Losing focus makes SpinBox apply the typed value, or revert it if Escape was pressed.
+	// Losing focus makes the edited field apply the typed value.
 	snap_options_popup->gui_release_focus();
 }
 
@@ -3792,7 +3782,7 @@ Node3DEditor::Node3DEditor() {
 
 	snap_vbox->add_child(memnew(HSeparator));
 
-	snap_translate = _add_snap_field(snap_vbox, TTRC("Translate Snap"), TTRC("cm"), 0.01, 10000.0, 0.01);
+	snap_translate = _add_snap_field(snap_vbox, TTRC("Translate Snap"), TTR("cm"), 0.01, 10000.0, 0.01);
 	snap_translate->connect(SceneStringName(value_changed), callable_mp(this, &Node3DEditor::_set_translate_snap_cm));
 
 	Ref<ButtonGroup> snap_translate_group;

@@ -256,13 +256,13 @@ private:
 	CheckBox *vertex_snap_base_origin = nullptr;
 	CheckBox *vertex_snap_source_mesh = nullptr;
 	CheckBox *vertex_snap_source_collision = nullptr;
-	SpinBox *snap_translate = nullptr; // In centimeters.
+	EditorSpinSlider *snap_translate = nullptr; // In centimeters.
 	LocalVector<CheckBox *> snap_translate_presets;
-	SpinBox *snap_rotate = nullptr; // In degrees.
-	SpinBox *snap_scale = nullptr; // In percent.
+	EditorSpinSlider *snap_rotate = nullptr; // In degrees.
+	EditorSpinSlider *snap_scale = nullptr; // In percent.
 
 	CheckBox *_add_vertex_snap_option(Control *p_parent, const String &p_text, const Ref<ButtonGroup> &p_group, int p_option);
-	SpinBox *_add_snap_field(Control *p_parent, const String &p_text, const String &p_unit, double p_min, double p_max, double p_step);
+	EditorSpinSlider *_add_snap_field(Control *p_parent, const String &p_text, const String &p_unit, double p_min, double p_max, double p_step);
 	void _snap_options_button_pressed();
 	void _snap_options_popup_hidden();
 	void _set_translate_snap_cm(double p_centimeters);
