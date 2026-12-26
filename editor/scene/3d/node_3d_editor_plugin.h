@@ -450,6 +450,9 @@ private:
 	void _update_preview_environment();
 
 	void _preview_settings_changed();
+	void _sun_button_pressed();
+	void _environ_button_pressed();
+	void _select_scene_node_of_type(const StringName &p_type);
 	void _sun_environ_settings_pressed();
 
 	void _add_sun_to_scene(bool p_already_added_environment = false);

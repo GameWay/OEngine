@@ -2428,6 +2428,59 @@ void Node3DEditor::_snap_selected_nodes_to_floor() {
 	}
 }
 
+void Node3DEditor::_sun_button_pressed() {
+	if (directional_light_count > 0) {
+		// The button selects the scene's own node, so keep the preview setting unchanged.
+		sun_button->set_pressed_no_signal(!sun_button->is_pressed());
+		_select_scene_node_of_type(SNAME("DirectionalLight3D"));
+		return;
+	}
+	_update_preview_environment();
+}
+
+void Node3DEditor::_environ_button_pressed() {
+	if (world_env_count > 0) {
+		// The button selects the scene's own node, so keep the preview setting unchanged.
+		environ_button->set_pressed_no_signal(!environ_button->is_pressed());
+		_select_scene_node_of_type(SNAME("WorldEnvironment"));
+		return;
+	}
+	_update_preview_environment();
+}
+
+void Node3DEditor::_select_scene_node_of_type(const StringName &p_type) {
+	Node *edited_scene = EditorNode::get_singleton()->get_edited_scene();
+	if (!edited_scene) {
+		return;
+	}
+
+	Node *target = nullptr;
+	if (edited_scene->is_class(p_type)) {
+		target = edited_scene;
+	} else {
+		const TypedArray<Node> nodes = edited_scene->find_children("*", p_type, true, false);
+		for (const Variant &E : nodes) {
+			Node *node = Object::cast_to<Node>(E);
+			// Nodes inside of an instantiated scene can't be edited here, so use the instance instead.
+			Node *editable = edited_scene->get_deepest_editable_node(node);
+			if (editable == node) {
+				target = node;
+				break;
+			}
+			if (!target) {
+				target = editable;
+			}
+		}
+	}
+	if (!target) {
+		return;
+	}
+
+	editor_selection->clear();
+	editor_selection->add_node(target);
+	EditorNode::get_singleton()->edit_node(target);
+}
+
 void Node3DEditor::_sun_environ_settings_pressed() {
 	Vector2 pos = sun_environ_settings->get_screen_position() + sun_environ_settings->get_size();
 	sun_environ_popup->set_position(pos - Vector2(sun_environ_popup->get_contents_minimum_size().width / 2, 0));
@@ -3316,7 +3369,13 @@ void Node3DEditor::_load_default_preview_settings() {
 void Node3DEditor::_update_preview_environment() {
 	bool disable_light = directional_light_count > 0 || !sun_button->is_pressed();
 
-	sun_button->set_disabled(directional_light_count > 0);
+	if (directional_light_count > 0) {
+		sun_button->set_tooltip_text(TTRC("Select the DirectionalLight3D node of the scene.\nPreview sunlight is disabled while the scene contains one."));
+		sun_button->set_accessibility_name(TTRC("Select the DirectionalLight3D node of the scene."));
+	} else {
+		sun_button->set_tooltip_text(TTRC("Toggle preview sunlight.\nIf a DirectionalLight3D node is added to the scene, preview sunlight is disabled."));
+		sun_button->set_accessibility_name(TTRC("Toggle preview sunlight."));
+	}
 
 	if (disable_light) {
 		if (preview_sun->get_parent()) {
@@ -3346,7 +3405,13 @@ void Node3DEditor::_update_preview_environment() {
 
 	bool disable_env = world_env_count > 0 || !environ_button->is_pressed();
 
-	environ_button->set_disabled(world_env_count > 0);
+	if (world_env_count > 0) {
+		environ_button->set_tooltip_text(TTRC("Select the WorldEnvironment node of the scene.\nPreview environment is disabled while the scene contains one."));
+		environ_button->set_accessibility_name(TTRC("Select the WorldEnvironment node of the scene."));
+	} else {
+		environ_button->set_tooltip_text(TTRC("Toggle preview environment.\nIf a WorldEnvironment node is added to the scene, preview environment is disabled."));
+		environ_button->set_accessibility_name(TTRC("Toggle preview environment."));
+	}
 
 	if (disable_env) {
 		if (preview_environment->get_parent()) {
@@ -3809,11 +3874,9 @@ Node3DEditor::Node3DEditor() {
 	HBoxContainer *environment_hbox = EditorToolbarGroup::create(main_flow);
 
 	sun_button = memnew(Button);
-	sun_button->set_tooltip_text(TTRC("Toggle preview sunlight.\nIf a DirectionalLight3D node is added to the scene, preview sunlight is disabled."));
 	sun_button->set_toggle_mode(true);
-	sun_button->set_accessibility_name(TTRC("Toggle preview sunlight."));
 	sun_button->set_theme_type_variation(SceneStringName(FlatButton));
-	sun_button->connect(SceneStringName(pressed), callable_mp(this, &Node3DEditor::_update_preview_environment), CONNECT_DEFERRED);
+	sun_button->connect(SceneStringName(pressed), callable_mp(this, &Node3DEditor::_sun_button_pressed), CONNECT_DEFERRED);
 	// Preview is enabled by default - ensure this applies on editor startup when there is no state yet.
 	sun_button->set_pressed(true);
 	sun_button->set_button_icon(EditorIconManager::get_icon(SNAME("PreviewSun")));
@@ -3821,11 +3884,9 @@ Node3DEditor::Node3DEditor() {
 	environment_hbox->add_child(sun_button);
 
 	environ_button = memnew(Button);
-	environ_button->set_tooltip_text(TTRC("Toggle preview environment.\nIf a WorldEnvironment node is added to the scene, preview environment is disabled."));
 	environ_button->set_toggle_mode(true);
-	environ_button->set_accessibility_name(TTRC("Toggle preview environment."));
 	environ_button->set_theme_type_variation(SceneStringName(FlatButton));
-	environ_button->connect(SceneStringName(pressed), callable_mp(this, &Node3DEditor::_update_preview_environment), CONNECT_DEFERRED);
+	environ_button->connect(SceneStringName(pressed), callable_mp(this, &Node3DEditor::_environ_button_pressed), CONNECT_DEFERRED);
 	// Preview is enabled by default - ensure this applies on editor startup when there is no state yet.
 	environ_button->set_pressed(true);
 	environ_button->set_button_icon(EditorIconManager::get_icon(SNAME("PreviewEnvironment")));
@@ -3836,7 +3897,7 @@ Node3DEditor::Node3DEditor() {
 	sun_environ_settings->set_tooltip_text(TTRC("Edit Sun and Environment settings."));
 	sun_environ_settings->set_theme_type_variation(SceneStringName(FlatButton));
 	sun_environ_settings->connect(SceneStringName(pressed), callable_mp(this, &Node3DEditor::_sun_environ_settings_pressed));
-	sun_environ_settings->set_button_icon(EditorIconManager::get_icon(SNAME("GuiDropdown")));
+	sun_environ_settings->set_button_icon(EditorIconManager::get_icon(SNAME("GuiTabMenuHl")));
 
 	environment_hbox->add_child(sun_environ_settings);
 
