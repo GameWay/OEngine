@@ -92,6 +92,7 @@ protected:
 public:
 	virtual bool has_gizmo(Node3D *p_spatial) override;
 	String get_gizmo_name() const override;
+	bool can_offset_handles() const override { return false; }
 
 	virtual void redraw(EditorNode3DGizmo *p_gizmo) override;
 

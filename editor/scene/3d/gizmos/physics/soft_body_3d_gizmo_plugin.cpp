@@ -30,6 +30,8 @@
 
 #include "soft_body_3d_gizmo_plugin.h"
 
+#include "editor/editor_node.h"
+#include "editor/editor_string_names.h"
 #include "editor/editor_undo_redo_manager.h"
 #include "scene/3d/physics/soft_body_3d.h"
 #include "scene/main/scene_tree.h"
@@ -37,7 +39,8 @@
 SoftBody3DGizmoPlugin::SoftBody3DGizmoPlugin() {
 	Color gizmo_color = SceneTree::get_singleton()->get_debug_collisions_color();
 	create_material("shape_material", gizmo_color);
-	create_handle_material("handles");
+	// There is a handle on every vertex, so use the small icon.
+	create_handle_material("handles", false, EditorNode::get_singleton()->get_editor_theme()->get_icon(SNAME("Editor3DHandle"), EditorStringName(EditorIcons)));
 }
 
 bool SoftBody3DGizmoPlugin::has_gizmo(Node3D *p_spatial) {

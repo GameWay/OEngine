@@ -224,6 +224,8 @@ public:
 	static constexpr int32_t GIZMO_EDIT_LAYER = 26;
 	static constexpr int32_t GIZMO_GRID_LAYER = 25;
 	static constexpr int32_t MISC_TOOL_LAYER = 24;
+	// OEngine: gizmo handles shown at different positions in each viewport, one layer per viewport.
+	static constexpr int32_t GIZMO_HANDLE_BASE_LAYER = 20;
 
 	static constexpr int32_t FRAME_TIME_HISTORY = 20;
 
@@ -295,6 +297,9 @@ private:
 	bool transform_gizmo_visible = true;
 	bool collision_reposition = false;
 	real_t gizmo_scale;
+
+	void _update_gizmo_handle_views(bool p_gizmo_visible, real_t p_pixel_size);
+	void _end_gizmo_handle_drag();
 
 	bool vertex_snap_mode = false;
 	Key vertex_snap_keycode = Key::NONE;
@@ -421,6 +426,7 @@ private:
 		int gizmo_handle = 0;
 		bool gizmo_handle_secondary = false;
 		Variant gizmo_initial_value;
+		Vector2 gizmo_handle_grab_offset;
 		bool original_local;
 		bool instant;
 
@@ -571,6 +577,7 @@ protected:
 public:
 	void update_surface() { surface->queue_redraw(); }
 	void update_transform_gizmo_view();
+	bool is_dragging_gizmo_handle() const { return _edit.gizmo.is_valid(); }
 	void update_transform_gizmo_highlight();
 
 	void set_can_preview(Camera3D *p_preview);

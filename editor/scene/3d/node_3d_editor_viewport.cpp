@@ -658,12 +658,21 @@ Vector3 Node3DEditorViewport::get_ray(const Vector2 &p_pos) const {
 	return camera->project_ray_normal(p_pos);
 }
 
+void Node3DEditorViewport::_end_gizmo_handle_drag() {
+	if (_edit.gizmo.is_null()) {
+		return;
+	}
+	_edit.gizmo = Ref<EditorNode3DGizmo>();
+	_edit.gizmo_handle_grab_offset = Vector2();
+	spatial_editor->update_transform_gizmo_views();
+}
+
 void Node3DEditorViewport::_clear_selected() {
 	if (previewing) {
 		return;
 	}
 
-	_edit.gizmo = Ref<EditorNode3DGizmo>();
+	_end_gizmo_handle_drag();
 	_edit.gizmo_handle = -1;
 	_edit.gizmo_handle_secondary = false;
 	_edit.gizmo_initial_value = Variant();
@@ -2291,7 +2300,7 @@ void Node3DEditorViewport::_sinput(const Ref<InputEvent> &p_event) {
 					if (_edit.gizmo.is_valid()) {
 						// Restore.
 						_edit.gizmo->commit_handle(_edit.gizmo_handle, _edit.gizmo_handle_secondary, _edit.gizmo_initial_value, true);
-						_edit.gizmo = Ref<EditorNode3DGizmo>();
+						_end_gizmo_handle_drag();
 						set_message("");
 					}
 
@@ -2426,13 +2435,17 @@ void Node3DEditorViewport::_sinput(const Ref<InputEvent> &p_event) {
 
 							int gizmo_handle = -1;
 							bool gizmo_secondary = false;
-							seg->handles_intersect_ray(camera, _edit.mouse_pos, b->is_shift_pressed(), gizmo_handle, gizmo_secondary);
+							seg->handles_intersect_ray(camera, index, _edit.mouse_pos, b->is_shift_pressed(), gizmo_handle, gizmo_secondary);
 							if (gizmo_handle != -1) {
 								_edit.gizmo = seg;
 								seg->begin_handle_action(gizmo_handle, gizmo_secondary);
 								_edit.gizmo_handle = gizmo_handle;
 								_edit.gizmo_handle_secondary = gizmo_secondary;
 								_edit.gizmo_initial_value = seg->get_handle_value(gizmo_handle, gizmo_secondary);
+								// The handle returns to its regular position while dragged. Keep the distance
+								// to the cursor, so that the geometry doesn't jump.
+								_edit.gizmo_handle_grab_offset = seg->get_handle_view_offset(camera, index, gizmo_handle, gizmo_secondary);
+								spatial_editor->update_transform_gizmo_views();
 								intersected_handle = true;
 								break;
 							}
@@ -2620,7 +2633,7 @@ void Node3DEditorViewport::_sinput(const Ref<InputEvent> &p_event) {
 						if (selected_node) {
 							selected_node->update_gizmos();
 						}
-						_edit.gizmo = Ref<EditorNode3DGizmo>();
+						_end_gizmo_handle_drag();
 						set_message("");
 						break;
 					}
@@ -2744,7 +2757,7 @@ void Node3DEditorViewport::_sinput(const Ref<InputEvent> &p_event) {
 						continue;
 					}
 
-					seg->handles_intersect_ray(camera, _edit.mouse_pos, false, found_handle, found_handle_secondary);
+					seg->handles_intersect_ray(camera, index, _edit.mouse_pos, false, found_handle, found_handle_secondary);
 
 					if (found_handle != -1) {
 						found_gizmo = seg;
@@ -2771,7 +2784,7 @@ void Node3DEditorViewport::_sinput(const Ref<InputEvent> &p_event) {
 		}
 
 		if (_edit.gizmo.is_valid()) {
-			_edit.gizmo->set_handle(_edit.gizmo_handle, _edit.gizmo_handle_secondary, camera, m->get_position());
+			_edit.gizmo->set_handle(_edit.gizmo_handle, _edit.gizmo_handle_secondary, camera, m->get_position() + _edit.gizmo_handle_grab_offset);
 			Variant v = _edit.gizmo->get_handle_value(_edit.gizmo_handle, _edit.gizmo_handle_secondary);
 			String n = _edit.gizmo->get_handle_name(_edit.gizmo_handle, _edit.gizmo_handle_secondary);
 			set_message(n + ": " + String(v));
@@ -2880,7 +2893,7 @@ void Node3DEditorViewport::_sinput(const Ref<InputEvent> &p_event) {
 			if (_edit.gizmo.is_valid() && (k->get_keycode() == Key::ESCAPE || k->get_keycode() == Key::BACKSPACE)) {
 				// Restore.
 				_edit.gizmo->commit_handle(_edit.gizmo_handle, _edit.gizmo_handle_secondary, _edit.gizmo_initial_value, true);
-				_edit.gizmo = Ref<EditorNode3DGizmo>();
+				_end_gizmo_handle_drag();
 				set_message("");
 			}
 			if (k->get_keycode() == Key::ESCAPE && !view_3d_controller->cursor.region_select && !k->is_echo()) {
@@ -3937,7 +3950,7 @@ void Node3DEditorViewport::_notification(int p_what) {
 				}
 
 				spatial_editor->get_single_selected_node()->update_gizmos();
-				_edit.gizmo = Ref<EditorNode3DGizmo>();
+				_end_gizmo_handle_drag();
 				set_message("");
 			}
 		} break;
@@ -4672,9 +4685,10 @@ void Node3DEditorViewport::_menu_option(int p_option) {
 			int idx = view_display_menu->get_popup()->get_item_index(VIEW_GIZMOS);
 			bool current = view_display_menu->get_popup()->is_item_checked(idx);
 			current = !current;
-			editor_camera_cull_mask &= ~(1U << GIZMO_EDIT_LAYER);
+			const uint32_t gizmo_layers = (1U << GIZMO_EDIT_LAYER) | (1U << (GIZMO_HANDLE_BASE_LAYER + index));
+			editor_camera_cull_mask &= ~gizmo_layers;
 			if (current) {
-				editor_camera_cull_mask |= 1U << GIZMO_EDIT_LAYER;
+				editor_camera_cull_mask |= gizmo_layers;
 			}
 			if (!game_view_enabled) {
 				camera->set_cull_mask(editor_camera_cull_mask);
@@ -5147,6 +5161,7 @@ void Node3DEditorViewport::update_transform_gizmo_view() {
 			RenderingServer::get_singleton()->instance_set_visible(axis_gizmo_instance[i], false);
 		}
 		RenderingServer::get_singleton()->instance_set_visible(rotate_gizmo_instance[3], false);
+		_update_gizmo_handle_views(false, 0.0);
 		return;
 	}
 
@@ -5166,6 +5181,7 @@ void Node3DEditorViewport::update_transform_gizmo_view() {
 			(gizmo_size / Math::abs(dd)) * MAX(1, EDSCALE) *
 			MIN(viewport_base_height, subviewport_container->get_size().height) / viewport_base_height;
 	Vector3 scale = Vector3(1, 1, 1) * gizmo_scale;
+	const real_t pixel_size = 1.0 / dd;
 
 	// If the determinant is zero, we should disable the gizmo from being rendered,
 	// this prevents supplying bad values to the renderer and then having to filter it out again.
@@ -5179,6 +5195,7 @@ void Node3DEditorViewport::update_transform_gizmo_view() {
 			RenderingServer::get_singleton()->instance_set_visible(axis_gizmo_instance[i], false);
 		}
 		RenderingServer::get_singleton()->instance_set_visible(rotate_gizmo_instance[3], false);
+		_update_gizmo_handle_views(false, 0.0);
 		return;
 	}
 
@@ -5267,6 +5284,92 @@ void Node3DEditorViewport::update_transform_gizmo_view() {
 	rs->instance_set_visible(axis_gizmo_instance[0], show_axes && (_edit.plane == TRANSFORM_X_AXIS || _edit.plane == TRANSFORM_XY || _edit.plane == TRANSFORM_XZ));
 	rs->instance_set_visible(axis_gizmo_instance[1], show_axes && (_edit.plane == TRANSFORM_Y_AXIS || _edit.plane == TRANSFORM_XY || _edit.plane == TRANSFORM_YZ));
 	rs->instance_set_visible(axis_gizmo_instance[2], show_axes && (_edit.plane == TRANSFORM_Z_AXIS || _edit.plane == TRANSFORM_XZ || _edit.plane == TRANSFORM_YZ));
+
+	_update_gizmo_handle_views(spatial_editor->is_gizmo_visible() && !_edit.instant && transform_gizmo_visible && !collision_reposition, pixel_size);
+}
+
+void Node3DEditorViewport::_update_gizmo_handle_views(bool p_gizmo_visible, real_t p_pixel_size) {
+	Node3D *node = spatial_editor->get_single_selected_node();
+	if (!node || !node->is_inside_tree()) {
+		return;
+	}
+	const Vector<Ref<Node3DGizmo>> gizmos = node->get_gizmos();
+
+	real_t arrow_end = 0.0;
+	switch (spatial_editor->get_tool_mode()) {
+		case Node3DEditor::TOOL_MODE_TRANSFORM:
+		case Node3DEditor::TOOL_MODE_MOVE:
+			arrow_end = gizmo_scale * (GIZMO_ARROW_OFFSET + GIZMO_ARROW_SIZE);
+			break;
+		case Node3DEditor::TOOL_MODE_SCALE:
+			arrow_end = gizmo_scale * (GIZMO_SCALE_OFFSET + GIZMO_SCALE_SIZE);
+			break;
+		default:
+			break;
+	}
+
+	LocalVector<EditorNode3DGizmo::HandleView> moved;
+	if (p_gizmo_visible && arrow_end > 0.0 && !spatial_editor->is_dragging_gizmo_handle()) {
+		LocalVector<EditorNode3DGizmo::HandleView> views;
+		for (const Ref<Node3DGizmo> &gizmo : gizmos) {
+			Ref<EditorNode3DGizmo> seg = gizmo;
+			if (seg.is_valid()) {
+				seg->get_handle_views(camera, views);
+			}
+		}
+
+		struct AxisHandle {
+			uint32_t view = 0;
+			real_t distance = 0.0;
+
+			bool operator<(const AxisHandle &p_other) const {
+				return distance == p_other.distance ? view < p_other.view : distance < p_other.distance;
+			}
+		};
+		LocalVector<AxisHandle> axis_handles[3];
+
+		const Transform3D gizmo_transform = spatial_editor->get_gizmo_transform();
+		Vector3 axes[3];
+		for (int i = 0; i < 3; i++) {
+			axes[i] = gizmo_transform.basis.get_column(i).normalized();
+		}
+
+		for (uint32_t i = 0; i < views.size(); i++) {
+			const Vector3 offset = views[i].position - gizmo_transform.origin;
+			for (int j = 0; j < 3; j++) {
+				const real_t distance = offset.dot(axes[j]);
+				const real_t side_distance = (offset - axes[j] * distance).length();
+				// Only handles that cover the axis, except for those at the center of the gizmo.
+				if (distance > CMP_EPSILON && side_distance < distance * 0.5 && side_distance < views[i].radius * p_pixel_size) {
+					axis_handles[j].push_back({ i, distance });
+					break;
+				}
+			}
+		}
+
+		for (int i = 0; i < 3; i++) {
+			axis_handles[i].sort();
+			// Line up the handles past the arrow, until one of them is far enough already.
+			real_t end = arrow_end + 2.0 * EDSCALE * p_pixel_size;
+			for (const AxisHandle &handle : axis_handles[i]) {
+				EditorNode3DGizmo::HandleView view = views[handle.view];
+				const real_t radius = view.radius * p_pixel_size;
+				if (handle.distance >= end + radius) {
+					break;
+				}
+				view.position += axes[i] * (end + radius - handle.distance);
+				moved.push_back(view);
+				end += radius * 2.0;
+			}
+		}
+	}
+
+	for (const Ref<Node3DGizmo> &gizmo : gizmos) {
+		Ref<EditorNode3DGizmo> seg = gizmo;
+		if (seg.is_valid()) {
+			seg->set_handle_views(camera, index, moved);
+		}
+	}
 }
 
 void Node3DEditorViewport::update_transform_gizmo_highlight() {
@@ -7147,7 +7250,7 @@ Node3DEditorViewport::Node3DEditorViewport(Node3DEditor *p_spatial_editor, int p
 	surface->set_clip_contents(true);
 	camera = memnew(Camera3D);
 	camera->set_disable_gizmos(true);
-	editor_camera_cull_mask = ((1U << 20) - 1) | (1U << (GIZMO_BASE_LAYER + p_index)) | (1U << GIZMO_EDIT_LAYER) | (1U << GIZMO_GRID_LAYER) | (1U << MISC_TOOL_LAYER);
+	editor_camera_cull_mask = ((1U << 20) - 1) | (1U << (GIZMO_BASE_LAYER + p_index)) | (1U << GIZMO_EDIT_LAYER) | (1U << GIZMO_GRID_LAYER) | (1U << MISC_TOOL_LAYER) | (1U << (GIZMO_HANDLE_BASE_LAYER + p_index));
 	camera->set_cull_mask(editor_camera_cull_mask);
 	viewport->add_child(camera);
 	camera->make_current();

@@ -171,6 +171,8 @@ void EditorColorMap::create() {
 	add_conversion_exception("EditorBoneHandle");
 	add_conversion_exception("Editor3DHandle");
 	add_conversion_exception("Editor3DHandleHighlight");
+	add_conversion_exception("Editor3DResizeHandle");
+	add_conversion_exception("Editor3DResizeHandleHighlight");
 	add_conversion_exception("Godot");
 	add_conversion_exception("Sky");
 	add_conversion_exception("EditorControlAnchor");

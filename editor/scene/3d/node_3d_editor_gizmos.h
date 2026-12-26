@@ -54,6 +54,28 @@ class EditorNode3DGizmo : public Node3DGizmo {
 		void create_instance(Node3D *p_base, bool p_hidden = false);
 	};
 
+	// OEngine: handles added by one add_handles() call. A viewport can show them at other positions,
+	// see set_handle_views().
+	struct HandleSet {
+		static constexpr int VIEW_COUNT = 4;
+
+		Vector<Vector3> points;
+		Vector<Color> colors;
+		int hovered = -1; // Index of the point drawn with the highlight material.
+		Ref<Material> material;
+		Ref<Material> highlight_material;
+		bool billboard = false;
+		bool secondary = false;
+		int first_index = 0; // Index of the first point among all primary or secondary handles.
+		real_t radius = 0.0; // In pixels.
+
+		int instance_index = -1;
+		Vector<Vector3> view_points[VIEW_COUNT]; // Empty if the viewport shows the regular points.
+		Instance view_instances[VIEW_COUNT];
+
+		Ref<ArrayMesh> create_mesh(const Vector<Vector3> &p_points) const;
+	};
+
 	bool selected;
 
 	Vector<Vector3> collision_segments;
@@ -71,6 +93,7 @@ class EditorNode3DGizmo : public Node3DGizmo {
 	bool valid;
 	bool hidden;
 	Vector<Instance> instances;
+	LocalVector<HandleSet> handle_sets;
 	Node3D *spatial_node = nullptr;
 
 	DynamicBVH::ID bvh_node_id;
@@ -78,6 +101,8 @@ class EditorNode3DGizmo : public Node3DGizmo {
 	void _set_node_3d(Node *p_node) { set_node_3d(Object::cast_to<Node3D>(p_node)); }
 
 	void _update_bvh();
+	void _update_handle_set_layers(const HandleSet &p_set);
+	Transform3D _get_handle_transform(const Camera3D *p_camera, bool p_billboard) const;
 
 protected:
 	static void _bind_methods();
@@ -98,6 +123,14 @@ protected:
 	GDVIRTUAL2(_set_subgizmo_transform, int, Transform3D)
 	GDVIRTUAL3(_commit_subgizmos, Vector<int>, TypedArray<Transform3D>, bool)
 public:
+	struct HandleView {
+		EditorNode3DGizmo *gizmo = nullptr;
+		int set = 0;
+		int index = 0;
+		Vector3 position; // In global space.
+		real_t radius = 0.0; // In pixels.
+	};
+
 	void add_lines(const Vector<Vector3> &p_lines, const Ref<Material> &p_material, bool p_billboard = false, const Color &p_modulate = Color(1, 1, 1));
 	void add_vertices(const Vector<Vector3> &p_vertices, const Ref<Material> &p_material, Mesh::PrimitiveType p_primitive_type, bool p_billboard = false, const Color &p_modulate = Color(1, 1, 1));
 	void add_mesh(const Ref<Mesh> &p_mesh, const Ref<Material> &p_material = Ref<Material>(), const Transform3D &p_xform = Transform3D(), const Ref<SkinReference> &p_skin_reference = Ref<SkinReference>());
@@ -131,7 +164,13 @@ public:
 	Node3D *get_node_3d() const { return spatial_node; }
 	Ref<EditorNode3DGizmoPlugin> get_plugin() const { return gizmo_plugin; }
 	bool intersect_frustum(const Camera3D *p_camera, const Vector<Plane> &p_frustum);
-	void handles_intersect_ray(Camera3D *p_camera, const Vector2 &p_point, bool p_shift_pressed, int &r_id, bool &r_secondary);
+	void handles_intersect_ray(Camera3D *p_camera, int p_viewport, const Vector2 &p_point, bool p_shift_pressed, int &r_id, bool &r_secondary);
+	// OEngine: appends the regular positions of the handles that viewports are allowed to move.
+	void get_handle_views(const Camera3D *p_camera, LocalVector<HandleView> &r_views);
+	// OEngine: sets the handles shown at other positions in a viewport. Entries of other gizmos are ignored.
+	void set_handle_views(const Camera3D *p_camera, int p_viewport, const LocalVector<HandleView> &p_moved);
+	// OEngine: vector on the screen from the shown position of a handle to its regular position.
+	Vector2 get_handle_view_offset(const Camera3D *p_camera, int p_viewport, int p_id, bool p_secondary) const;
 	// OEngine: r_line_distance (optional) receives the screen distance in pixels when only a line of
 	// the gizmo was hit, or -1 when an icon or a collision mesh was hit directly under the cursor.
 	bool intersect_ray(Camera3D *p_camera, const Point2 &p_point, Vector3 &r_pos, Vector3 &r_normal, float *r_line_distance = nullptr);
@@ -210,6 +249,8 @@ public:
 	virtual bool can_be_hidden() const;
 	virtual bool is_selectable_when_hidden() const;
 	virtual bool can_commit_handle_on_click() const;
+	// OEngine: whether handles covered by the transform gizmo arrows can be shown past the arrows.
+	virtual bool can_offset_handles() const { return true; }
 
 	virtual void redraw(EditorNode3DGizmo *p_gizmo);
 	virtual bool is_handle_highlighted(const EditorNode3DGizmo *p_gizmo, int p_id, bool p_secondary) const;

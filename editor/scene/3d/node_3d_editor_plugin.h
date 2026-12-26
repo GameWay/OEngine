@@ -532,6 +532,8 @@ public:
 
 	Node3D *get_active_node() { return active_node; }
 	Node3D *get_single_selected_node() { return selected; }
+	void update_transform_gizmo_views();
+	bool is_dragging_gizmo_handle() const;
 	bool is_current_selected_gizmo(const EditorNode3DGizmo *p_gizmo);
 	bool is_subgizmo_selected(int p_id);
 	Vector<int> get_subgizmo_selection();

@@ -71,6 +71,15 @@ void EditorNode3DGizmo::clear() {
 		}
 	}
 
+	for (const HandleSet &set : handle_sets) {
+		for (const Instance &ins : set.view_instances) {
+			if (ins.instance.is_valid()) {
+				RS::get_singleton()->free_rid(ins.instance);
+			}
+		}
+	}
+	handle_sets.clear();
+
 	billboard_handle = false;
 	collision_segments.clear();
 	collision_meshes.clear();
@@ -92,6 +101,9 @@ void EditorNode3DGizmo::redraw() {
 
 	if (Node3DEditor::get_singleton()->is_current_selected_gizmo(this)) {
 		Node3DEditor::get_singleton()->update_transform_gizmo();
+	} else if (!handle_sets.is_empty()) {
+		// The handles were recreated at their regular positions.
+		Node3DEditor::get_singleton()->update_transform_gizmo_views();
 	}
 }
 
@@ -399,6 +411,156 @@ void EditorNode3DGizmo::add_collision_segments(const Vector<Vector3> &p_lines) {
 	}
 }
 
+Ref<ArrayMesh> EditorNode3DGizmo::HandleSet::create_mesh(const Vector<Vector3> &p_points) const {
+	Vector<Vector3> regular_points;
+	Vector<Color> regular_colors;
+	real_t max_distance = 0;
+	for (int i = 0; i < p_points.size(); i++) {
+		max_distance = MAX(max_distance, p_points[i].length());
+		if (i != hovered) {
+			regular_points.push_back(p_points[i]);
+			regular_colors.push_back(colors[i]);
+		}
+	}
+
+	Ref<ArrayMesh> mesh;
+	mesh.instantiate();
+	const auto add_points = [&mesh](const Vector<Vector3> &p_surface_points, const Vector<Color> &p_colors, const Ref<Material> &p_material) {
+		if (p_surface_points.is_empty()) {
+			return;
+		}
+		Array a;
+		a.resize(RSE::ARRAY_MAX);
+		a[RSE::ARRAY_VERTEX] = p_surface_points;
+		a[RSE::ARRAY_COLOR] = p_colors;
+		mesh->add_surface_from_arrays(Mesh::PRIMITIVE_POINTS, a);
+		mesh->surface_set_material(mesh->get_surface_count() - 1, p_material);
+	};
+	add_points(regular_points, regular_colors, material);
+	if (hovered >= 0) {
+		add_points({ p_points[hovered] }, { colors[hovered] }, highlight_material);
+	}
+
+	if (billboard && max_distance > 0) {
+		mesh->set_custom_aabb(AABB(Vector3(-max_distance, -max_distance, -max_distance), Vector3(max_distance, max_distance, max_distance) * 2.0));
+	}
+	return mesh;
+}
+
+void EditorNode3DGizmo::_update_handle_set_layers(const HandleSet &p_set) {
+	uint32_t regular_layers = 0;
+	bool moved = false;
+	for (int i = 0; i < HandleSet::VIEW_COUNT; i++) {
+		const uint32_t view_layer = 1U << (Node3DEditorViewport::GIZMO_HANDLE_BASE_LAYER + i);
+		if (p_set.view_points[i].is_empty()) {
+			regular_layers |= view_layer;
+		} else {
+			moved = true;
+			RS::get_singleton()->instance_set_layer_mask(p_set.view_instances[i].instance, hidden ? 0 : view_layer);
+		}
+	}
+	if (!moved) {
+		regular_layers = 1U << Node3DEditorViewport::GIZMO_EDIT_LAYER;
+	}
+	RS::get_singleton()->instance_set_layer_mask(instances[p_set.instance_index].instance, hidden ? 0 : regular_layers);
+}
+
+Transform3D EditorNode3DGizmo::_get_handle_transform(const Camera3D *p_camera, bool p_billboard) const {
+	Transform3D t = spatial_node->get_global_transform();
+	if (p_billboard) {
+		const Basis camera_basis = p_camera->get_global_transform().basis;
+		t.set_look_at(t.origin, t.origin - camera_basis.get_column(2), camera_basis.get_column(1));
+	}
+	return t;
+}
+
+void EditorNode3DGizmo::get_handle_views(const Camera3D *p_camera, LocalVector<HandleView> &r_views) {
+	ERR_FAIL_NULL(spatial_node);
+	if (!valid || hidden || (gizmo_plugin && !gizmo_plugin->can_offset_handles())) {
+		return;
+	}
+
+	for (uint32_t i = 0; i < handle_sets.size(); i++) {
+		const HandleSet &set = handle_sets[i];
+		const Transform3D t = _get_handle_transform(p_camera, set.billboard);
+		if (Math::is_zero_approx(t.basis.determinant())) {
+			continue;
+		}
+		for (int j = 0; j < set.points.size(); j++) {
+			HandleView view;
+			view.gizmo = this;
+			view.set = i;
+			view.index = j;
+			view.position = t.xform(set.points[j]);
+			view.radius = set.radius;
+			r_views.push_back(view);
+		}
+	}
+}
+
+void EditorNode3DGizmo::set_handle_views(const Camera3D *p_camera, int p_viewport, const LocalVector<HandleView> &p_moved) {
+	ERR_FAIL_NULL(spatial_node);
+	ERR_FAIL_INDEX(p_viewport, HandleSet::VIEW_COUNT);
+	if (!valid) {
+		return;
+	}
+
+	for (uint32_t i = 0; i < handle_sets.size(); i++) {
+		HandleSet &set = handle_sets[i];
+
+		Vector<Vector3> view_points;
+		Transform3D inverse;
+		for (const HandleView &view : p_moved) {
+			if (view.gizmo != this || view.set != (int)i) {
+				continue;
+			}
+			if (view_points.is_empty()) {
+				view_points = set.points;
+				inverse = _get_handle_transform(p_camera, set.billboard).affine_inverse();
+			}
+			view_points.write[view.index] = inverse.xform(view.position);
+		}
+
+		if (view_points == set.view_points[p_viewport]) {
+			continue;
+		}
+		set.view_points[p_viewport] = view_points;
+
+		Instance &ins = set.view_instances[p_viewport];
+		if (ins.instance.is_valid()) {
+			RS::get_singleton()->free_rid(ins.instance);
+		}
+		ins = Instance();
+		if (!view_points.is_empty()) {
+			ins.mesh = set.create_mesh(view_points);
+			ins.extra_margin = true;
+			ins.create_instance(spatial_node, hidden);
+			RS::get_singleton()->instance_set_transform(ins.instance, spatial_node->get_global_transform());
+		}
+		_update_handle_set_layers(set);
+	}
+}
+
+Vector2 EditorNode3DGizmo::get_handle_view_offset(const Camera3D *p_camera, int p_viewport, int p_id, bool p_secondary) const {
+	ERR_FAIL_NULL_V(spatial_node, Vector2());
+	ERR_FAIL_INDEX_V(p_viewport, HandleSet::VIEW_COUNT, Vector2());
+
+	const Vector<int> &ids = p_secondary ? secondary_handle_ids : handle_ids;
+	const int index = ids.is_empty() ? p_id : ids.find(p_id);
+	for (const HandleSet &set : handle_sets) {
+		const int point = index - set.first_index;
+		if (set.secondary != p_secondary || point < 0 || point >= set.points.size()) {
+			continue;
+		}
+		if (set.view_points[p_viewport].is_empty()) {
+			break;
+		}
+		const Transform3D t = _get_handle_transform(p_camera, set.billboard);
+		return p_camera->unproject_position(t.xform(set.points[point])) - p_camera->unproject_position(t.xform(set.view_points[p_viewport][point]));
+	}
+	return Vector2();
+}
+
 void EditorNode3DGizmo::add_handles(const Vector<Vector3> &p_handles, const Ref<Material> &p_material, const Vector<int> &p_ids, bool p_billboard, bool p_secondary) {
 	billboard_handle = p_billboard;
 
@@ -421,22 +583,25 @@ void EditorNode3DGizmo::add_handles(const Vector<Vector3> &p_handles, const Ref<
 	bool current_hover_handle_secondary;
 	int current_hover_handle = Node3DEditor::get_singleton()->get_current_hover_gizmo_handle(current_hover_handle_secondary);
 
-	Instance ins;
-	Ref<ArrayMesh> mesh = memnew(ArrayMesh);
+	HandleSet set;
+	set.points = p_handles;
+	set.material = p_material;
+	set.highlight_material = gizmo_plugin ? gizmo_plugin->get_handle_highlight_material(p_material) : Ref<StandardMaterial3D>();
+	set.billboard = p_billboard;
+	set.secondary = p_secondary;
+	set.first_index = handle_list.size();
+	const Ref<BaseMaterial3D> base_material = p_material;
+	if (base_material.is_valid()) {
+		set.radius = base_material->get_point_size() * 0.5;
+	}
 
-	const Ref<Material> highlight_material = gizmo_plugin ? gizmo_plugin->get_handle_highlight_material(p_material) : Ref<StandardMaterial3D>();
-
-	Vector<Vector3> points;
-	Vector<Color> colors;
-	Vector<Vector3> hovered_points;
-	Vector<Color> hovered_colors;
 	for (int i = 0; i < p_handles.size(); i++) {
 		int id = p_ids.is_empty() ? i : p_ids[i];
 		const bool hovered = is_current_hover_gizmo && current_hover_handle == id && p_secondary == current_hover_handle_secondary;
 
-		if (hovered && highlight_material.is_valid()) {
-			hovered_points.push_back(p_handles[i]);
-			hovered_colors.push_back(Color(1, 1, 1, 1));
+		if (hovered && set.highlight_material.is_valid()) {
+			set.hovered = i;
+			set.colors.push_back(Color(1, 1, 1, 1));
 			continue;
 		}
 
@@ -447,47 +612,22 @@ void EditorNode3DGizmo::add_handles(const Vector<Vector3> &p_handles, const Ref<
 		if (!hovered) {
 			col.a = 0.8;
 		}
-		points.push_back(p_handles[i]);
-		colors.push_back(col);
+		set.colors.push_back(col);
 	}
 
-	const auto add_points = [&mesh](const Vector<Vector3> &p_points, const Vector<Color> &p_colors, const Ref<Material> &p_points_material) {
-		if (p_points.is_empty()) {
-			return;
-		}
-		Array a;
-		a.resize(RSE::ARRAY_MAX);
-		a[RSE::ARRAY_VERTEX] = p_points;
-		a[RSE::ARRAY_COLOR] = p_colors;
-		mesh->add_surface_from_arrays(Mesh::PRIMITIVE_POINTS, a);
-		mesh->surface_set_material(mesh->get_surface_count() - 1, p_points_material);
-	};
-	add_points(points, colors, p_material);
-	add_points(hovered_points, hovered_colors, highlight_material);
-
-	if (p_billboard) {
-		float md = 0;
-		for (int i = 0; i < p_handles.size(); i++) {
-			md = MAX(0, p_handles[i].length());
-		}
-		if (md) {
-			mesh->set_custom_aabb(AABB(Vector3(-md, -md, -md), Vector3(md, md, md) * 2.0));
-		}
-	}
-
-	ins.mesh = mesh;
+	Instance ins;
+	ins.mesh = set.create_mesh(p_handles);
 	ins.extra_margin = true;
 	if (valid) {
 		ins.create_instance(spatial_node, hidden);
 		RS::get_singleton()->instance_set_transform(ins.instance, spatial_node->get_global_transform());
 	}
+	set.instance_index = instances.size();
 	instances.push_back(ins);
+	handle_sets.push_back(set);
 
 	int current_size = handle_list.size();
-	handle_list.resize(current_size + p_handles.size());
-	for (int i = 0; i < p_handles.size(); i++) {
-		handle_list.write[current_size + i] = p_handles[i];
-	}
+	handle_list.append_array(p_handles);
 
 	if (!p_ids.is_empty()) {
 		current_size = id_list.size();
@@ -604,66 +744,53 @@ bool EditorNode3DGizmo::intersect_frustum(const Camera3D *p_camera, const Vector
 	return false;
 }
 
-void EditorNode3DGizmo::handles_intersect_ray(Camera3D *p_camera, const Vector2 &p_point, bool p_shift_pressed, int &r_id, bool &r_secondary) {
+void EditorNode3DGizmo::handles_intersect_ray(Camera3D *p_camera, int p_viewport, const Vector2 &p_point, bool p_shift_pressed, int &r_id, bool &r_secondary) {
 	r_id = -1;
 	r_secondary = false;
 
 	ERR_FAIL_NULL(spatial_node);
 	ERR_FAIL_COND(!valid);
+	ERR_FAIL_INDEX(p_viewport, HandleSet::VIEW_COUNT);
 
 	if (hidden) {
 		return;
 	}
 
-	Transform3D camera_xform = p_camera->get_global_transform();
-	Transform3D t = spatial_node->get_global_transform();
-	if (billboard_handle) {
-		t.set_look_at(t.origin, t.origin - camera_xform.basis.get_column(2), camera_xform.basis.get_column(1));
-	}
+	const Vector3 camera_position = p_camera->get_global_transform().origin;
 
-	float min_d = 1e20;
+	const auto find_handle = [&](bool p_secondary) {
+		const Vector<int> &ids = p_secondary ? secondary_handle_ids : handle_ids;
+		real_t min_d = 1e20;
 
-	for (int i = 0; i < secondary_handles.size(); i++) {
-		Vector3 hpos = t.xform(secondary_handles[i]);
-		Vector2 p = p_camera->unproject_position(hpos);
+		for (const HandleSet &set : handle_sets) {
+			if (set.secondary != p_secondary) {
+				continue;
+			}
 
-		if (p.distance_to(p_point) < HANDLE_HALF_SIZE) {
-			real_t dp = p_camera->get_transform().origin.distance_to(hpos);
-			if (dp < min_d) {
-				min_d = dp;
-				if (secondary_handle_ids.is_empty()) {
-					r_id = i;
-				} else {
-					r_id = secondary_handle_ids[i];
+			const Transform3D t = _get_handle_transform(p_camera, set.billboard);
+			const Vector<Vector3> &points = set.view_points[p_viewport].is_empty() ? set.points : set.view_points[p_viewport];
+			const real_t radius = MAX(set.radius + 1.5, HANDLE_HALF_SIZE);
+
+			for (int i = 0; i < points.size(); i++) {
+				const Vector3 hpos = t.xform(points[i]);
+				if (p_camera->unproject_position(hpos).distance_to(p_point) >= radius) {
+					continue;
 				}
-				r_secondary = true;
+				const real_t dp = camera_position.distance_to(hpos);
+				if (dp < min_d) {
+					min_d = dp;
+					r_id = ids.is_empty() ? set.first_index + i : ids[set.first_index + i];
+					r_secondary = p_secondary;
+				}
 			}
 		}
-	}
+	};
 
+	find_handle(true);
 	if (r_id != -1 && p_shift_pressed) {
 		return;
 	}
-
-	min_d = 1e20;
-
-	for (int i = 0; i < handles.size(); i++) {
-		Vector3 hpos = t.xform(handles[i]);
-		Vector2 p = p_camera->unproject_position(hpos);
-
-		if (p.distance_to(p_point) < HANDLE_HALF_SIZE) {
-			real_t dp = p_camera->get_transform().origin.distance_to(hpos);
-			if (dp < min_d) {
-				min_d = dp;
-				if (handle_ids.is_empty()) {
-					r_id = i;
-				} else {
-					r_id = handle_ids[i];
-				}
-				r_secondary = false;
-			}
-		}
-	}
+	find_handle(false);
 }
 
 bool EditorNode3DGizmo::intersect_ray(Camera3D *p_camera, const Point2 &p_point, Vector3 &r_pos, Vector3 &r_normal, float *r_line_distance) {
@@ -854,6 +981,13 @@ void EditorNode3DGizmo::transform() {
 	for (int i = 0; i < instances.size(); i++) {
 		RS::get_singleton()->instance_set_transform(instances[i].instance, spatial_node->get_global_transform() * instances[i].xform);
 	}
+	for (const HandleSet &set : handle_sets) {
+		for (const Instance &ins : set.view_instances) {
+			if (ins.instance.is_valid()) {
+				RS::get_singleton()->instance_set_transform(ins.instance, spatial_node->get_global_transform());
+			}
+		}
+	}
 
 	_update_bvh();
 }
@@ -887,6 +1021,11 @@ void EditorNode3DGizmo::set_hidden(bool p_hidden) {
 	int layer = hidden ? 0 : 1 << Node3DEditorViewport::GIZMO_EDIT_LAYER;
 	for (int i = 0; i < instances.size(); ++i) {
 		RS::get_singleton()->instance_set_layer_mask(instances[i].instance, layer);
+	}
+	for (const HandleSet &set : handle_sets) {
+		if (instances[set.instance_index].instance.is_valid()) {
+			_update_handle_set_layers(set);
+		}
 	}
 
 	_update_bvh();
@@ -1037,7 +1176,8 @@ void EditorNode3DGizmoPlugin::create_handle_material(const String &p_name, bool 
 
 	handle_material->set_shading_mode(StandardMaterial3D::SHADING_MODE_UNSHADED);
 	handle_material->set_flag(StandardMaterial3D::FLAG_USE_POINT_SIZE, true);
-	Ref<Texture2D> handle_t = p_icon.is_valid() ? p_icon : EditorNode::get_singleton()->get_editor_theme()->get_icon(SNAME("Editor3DHandle"), EditorStringName(EditorIcons));
+	const Ref<Theme> theme = EditorNode::get_singleton()->get_editor_theme();
+	const Ref<Texture2D> handle_t = p_icon.is_valid() ? p_icon : theme->get_icon(SNAME("Editor3DResizeHandle"), EditorStringName(EditorIcons));
 	handle_material->set_point_size(handle_t->get_width());
 	handle_material->set_texture(StandardMaterial3D::TEXTURE_ALBEDO, handle_t);
 	handle_material->set_albedo(Color(1, 1, 1));
@@ -1055,11 +1195,13 @@ void EditorNode3DGizmoPlugin::create_handle_material(const String &p_name, bool 
 	materials[p_name].push_back(handle_material);
 
 	Ref<StandardMaterial3D> highlight_material = handle_material->duplicate();
-	if (p_icon.is_valid()) {
-		highlight_material->set_albedo(Color(1.0, 0.89, 0.27));
+	// The default icons are colored, so they can't be tinted.
+	if (p_icon.is_null()) {
+		highlight_material->set_texture(StandardMaterial3D::TEXTURE_ALBEDO, theme->get_icon(SNAME("Editor3DResizeHandleHighlight"), EditorStringName(EditorIcons)));
+	} else if (p_icon == theme->get_icon(SNAME("Editor3DHandle"), EditorStringName(EditorIcons))) {
+		highlight_material->set_texture(StandardMaterial3D::TEXTURE_ALBEDO, theme->get_icon(SNAME("Editor3DHandleHighlight"), EditorStringName(EditorIcons)));
 	} else {
-		// The default icon is colored, so it can't be tinted.
-		highlight_material->set_texture(StandardMaterial3D::TEXTURE_ALBEDO, EditorNode::get_singleton()->get_editor_theme()->get_icon(SNAME("Editor3DHandleHighlight"), EditorStringName(EditorIcons)));
+		highlight_material->set_albedo(Color(1.0, 0.89, 0.27));
 	}
 	// Draw over the other handles.
 	highlight_material->set_render_priority(MIN(handle_material->get_render_priority() + 1, (int)Material::RENDER_PRIORITY_MAX));

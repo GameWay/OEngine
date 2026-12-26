@@ -203,9 +203,22 @@ void Node3DEditor::update_transform_gizmo() {
 	gizmo.transform.origin = (count > 0) ? gizmo_center / count : Vector3();
 	gizmo.transform.basis = gizmo_basis;
 
+	update_transform_gizmo_views();
+}
+
+void Node3DEditor::update_transform_gizmo_views() {
 	for (uint32_t i = 0; i < VIEWPORTS_COUNT; i++) {
 		viewports[i]->update_transform_gizmo_view();
 	}
+}
+
+bool Node3DEditor::is_dragging_gizmo_handle() const {
+	for (uint32_t i = 0; i < VIEWPORTS_COUNT; i++) {
+		if (viewports[i]->is_dragging_gizmo_handle()) {
+			return true;
+		}
+	}
+	return false;
 }
 
 void _update_all_gizmos(Node *p_node) {
