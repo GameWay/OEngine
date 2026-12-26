@@ -963,8 +963,9 @@ String FileAccess::get_multiple_md5(const Vector<String> &p_file) {
 	ctx.start();
 
 	for (int i = 0; i < p_file.size(); i++) {
-		Ref<FileAccess> f = FileAccess::open(p_file[i], READ);
-		ERR_CONTINUE(f.is_null());
+		Error err = OK;
+		Ref<FileAccess> f = FileAccess::open(p_file[i], READ, &err);
+		ERR_CONTINUE_MSG(f.is_null(), vformat("Can't open file '%s' to compute MD5 (error %d: %s).", p_file[i], (int)err, error_names[err]));
 
 		unsigned char step[32768];
 
