@@ -11,7 +11,7 @@ def make_splash(target, source, env):
         file.write(f"""\
 #include "core/math/color.h"
 
-static const Color boot_splash_bg_color = Color(2.0 / 255.0, 7.0 / 255.0, 22.0 / 255.0);
+static const Color boot_splash_bg_color = Color(20.0 / 255.0, 32.0 / 255.0, 50.0 / 255.0);
 inline constexpr const unsigned char boot_splash_png[] = {{
 	{methods.format_buffer(buffer, 1)}
 }};
@@ -26,7 +26,7 @@ def make_splash_editor(target, source, env):
         file.write(f"""\
 #include "core/math/color.h"
 
-static const Color boot_splash_editor_bg_color = Color(2.0 / 255.0, 7.0 / 255.0, 22.0 / 255.0);
+static const Color boot_splash_editor_bg_color = Color(20.0 / 255.0, 32.0 / 255.0, 50.0 / 255.0);
 inline constexpr const unsigned char boot_splash_editor_png[] = {{
 	{methods.format_buffer(buffer, 1)}
 }};
@@ -37,7 +37,6 @@ def make_app_icon(target, source, env):
     buffer = methods.get_buffer(str(source[0]))
 
     with methods.generated_wrapper(str(target[0])) as file:
-        # Use a neutral gray color to better fit various kinds of projects.
         file.write(f"""\
 inline constexpr const unsigned char app_icon_png[] = {{
 	{methods.format_buffer(buffer, 1)}
