@@ -140,7 +140,6 @@ void MaterialEditor::_notification(int p_what) {
 		case NOTIFICATION_DRAW: {
 			if (!is_unsupported_shader_mode) {
 				Size2 size = get_size();
-				draw_rect(Rect2(Point2(), size), Color(0, 0, 0, 1)); // Since checkerboard texture is transluscent, draw opaque black behind it.
 				draw_texture_rect(theme_cache.checkerboard, Rect2(Point2(), size), true);
 			}
 		} break;

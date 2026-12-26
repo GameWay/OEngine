@@ -9726,7 +9726,7 @@ void VisualShaderNodePortPreview::_notification(int p_what) {
 	switch (p_what) {
 		case NOTIFICATION_THEME_CHANGED: {
 			if (checkerboard != nullptr) {
-				checkerboard->set_texture(get_theme_icon(SNAME("GuiMiniCheckerboard"), EditorStringName(EditorIcons)));
+				checkerboard->set_texture(get_theme_icon(SNAME("Checkerboard"), EditorStringName(EditorIcons)));
 			}
 		} break;
 		case NOTIFICATION_DRAW: {

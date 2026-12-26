@@ -449,7 +449,7 @@ void GradientEdit::_redraw() {
 	int half_handle_width = handle_width * 0.5;
 
 	// Draw gradient.
-	draw_texture_rect(get_editor_theme_icon(SNAME("GuiMiniCheckerboard")), Rect2(half_handle_width, 0, total_w, h), true);
+	draw_texture_rect(get_editor_theme_icon(SNAME("Checkerboard")), Rect2(half_handle_width, 0, total_w, h), true);
 	preview_texture->set_gradient(gradient);
 	draw_texture_rect(preview_texture, Rect2(half_handle_width, 0, total_w, h));
 
@@ -472,9 +472,9 @@ void GradientEdit::_redraw() {
 		}
 		// White or black handle color, to contrast with the selected color's brightness.
 		// Also consider the fact that the color may be translucent.
-		// The checkerboard pattern in the background has an average luminance of 0.75.
+		// The checkerboard pattern in the background has an average luminance of 0.36.
 		Color inside_col = gradient->get_color(i);
-		Color border_col = Math::lerp(0.75f, inside_col.get_luminance(), inside_col.a) > 0.455 ? Color(0, 0, 0) : Color(1, 1, 1);
+		Color border_col = Math::lerp(0.36f, inside_col.get_luminance(), inside_col.a) > 0.455 ? Color(0, 0, 0) : Color(1, 1, 1);
 
 		int handle_thickness = MAX(1, Math::round(EDSCALE));
 		float handle_x_pos = gradient->get_offset(i) * total_w + half_handle_width;
@@ -483,7 +483,7 @@ void GradientEdit::_redraw() {
 
 		if (inside_col.a < 1) {
 			// If the color is translucent, draw a little opaque rectangle at the bottom to more easily see it.
-			draw_texture_rect(get_editor_theme_icon(SNAME("GuiMiniCheckerboard")), rect, true);
+			draw_texture_rect(get_editor_theme_icon(SNAME("Checkerboard")), rect, true);
 			draw_rect(rect, inside_col, true);
 			Color inside_col_opaque = inside_col;
 			inside_col_opaque.a = 1.0;
@@ -526,7 +526,7 @@ void GradientEdit::_redraw() {
 	if (selected_index != -1) {
 		Color grabbed_col = gradient->get_color(selected_index);
 		if (grabbed_col.a < 1) {
-			draw_texture_rect(get_editor_theme_icon(SNAME("GuiMiniCheckerboard")), Rect2(button_offset, 0, h, h), true);
+			draw_texture_rect(get_editor_theme_icon(SNAME("Checkerboard")), Rect2(button_offset, 0, h, h), true);
 		}
 		draw_rect(Rect2(button_offset, 0, h, h), grabbed_col);
 		if (grabbed_col.r > 1 || grabbed_col.g > 1 || grabbed_col.b > 1) {

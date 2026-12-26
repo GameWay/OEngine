@@ -169,7 +169,7 @@ void GradientTexture2DEdit::_notification(int p_what) {
 			}
 		} break;
 		case NOTIFICATION_THEME_CHANGED: {
-			checkerboard->set_texture(get_editor_theme_icon(SNAME("GuiMiniCheckerboard")));
+			checkerboard->set_texture(get_editor_theme_icon(SNAME("Checkerboard")));
 		} break;
 		case NOTIFICATION_DRAW: {
 			_draw();
