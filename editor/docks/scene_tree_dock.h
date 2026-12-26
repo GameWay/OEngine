@@ -163,7 +163,7 @@ class SceneTreeDock : public EditorDock {
 	ConfirmationDialog *delete_dialog = nullptr;
 	Label *delete_dialog_label = nullptr;
 	CheckBox *delete_tracks_checkbox = nullptr;
-	ConfirmationDialog *editable_instance_remove_dialog = nullptr;
+	AcceptDialog *editable_instance_remove_dialog = nullptr;
 	ConfirmationDialog *placeholder_editable_instance_remove_dialog = nullptr;
 
 	ReparentDialog *reparent_dialog = nullptr;
@@ -185,7 +185,9 @@ class SceneTreeDock : public EditorDock {
 	ConfirmationDialog *apply_to_source_confirm = nullptr;
 	ObjectID apply_to_source_instance;
 	void _apply_to_source_confirmed();
-	bool _apply_instance_overrides_to_source(Node *p_instance, String &r_error, int &r_applied);
+	// ERR_SKIP means there was nothing to apply. r_skipped lists the edits that couldn't be transferred.
+	Error _apply_instance_overrides_to_source(Node *p_instance, String &r_error, int &r_applied, PackedStringArray &r_skipped);
+	void _overwrite_source_and_disable_editable_children();
 
 	bool first_enter = true;
 

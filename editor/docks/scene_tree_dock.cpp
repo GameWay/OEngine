@@ -5407,28 +5407,28 @@ void _oe_collect_overrides(OEApplyContext &p_context, Node *p_node) {
 
 } // namespace
 
-bool SceneTreeDock::_apply_instance_overrides_to_source(Node *p_instance, String &r_error, int &r_applied) {
+Error SceneTreeDock::_apply_instance_overrides_to_source(Node *p_instance, String &r_error, int &r_applied, PackedStringArray &r_skipped) {
 	EditorNode *editor = EditorNode::get_singleton();
 	EditorData &scene_data = EditorNode::get_editor_data();
 	Node *edited_root = editor->get_edited_scene();
 	const String source_path = p_instance->get_scene_file_path();
-	ERR_FAIL_COND_V(!edited_root || source_path.is_empty(), false);
+	ERR_FAIL_COND_V(!edited_root || source_path.is_empty(), ERR_INVALID_PARAMETER);
 
 	const int open_idx = scene_data.get_edited_scene_from_path(source_path);
 	if (open_idx != -1 && EditorUndoRedoManager::get_singleton()->is_history_unsaved(scene_data.get_scene_history_id(open_idx))) {
 		r_error = vformat(TTR("\"%s\" is open with unsaved changes. Save or close it first."), source_path);
-		return false;
+		return FAILED;
 	}
 
 	Ref<PackedScene> packed = ResourceLoader::load(source_path, "PackedScene");
 	if (packed.is_null()) {
 		r_error = vformat(TTR("Can't load \"%s\"."), source_path);
-		return false;
+		return FAILED;
 	}
 	Node *source_root = packed->instantiate(PackedScene::GEN_EDIT_STATE_MAIN);
 	if (!source_root) {
 		r_error = vformat(TTR("Can't instantiate \"%s\"."), source_path);
-		return false;
+		return FAILED;
 	}
 
 	OEApplyContext context;
@@ -5454,10 +5454,11 @@ bool SceneTreeDock::_apply_instance_overrides_to_source(Node *p_instance, String
 		context.applied++;
 	}
 
+	r_skipped = context.skipped;
 	if (context.applied == 0) {
 		memdelete(source_root);
 		r_error = TTR("This instance has no edits to apply.");
-		return false;
+		return ERR_SKIP;
 	}
 
 	Ref<PackedScene> result;
@@ -5466,7 +5467,7 @@ bool SceneTreeDock::_apply_instance_overrides_to_source(Node *p_instance, String
 	memdelete(source_root);
 	if (err != OK) {
 		r_error = vformat(TTR("Couldn't pack \"%s\" (error %d)."), source_path, err);
-		return false;
+		return FAILED;
 	}
 	int flags = ResourceSaver::FLAG_REPLACE_SUBRESOURCE_PATHS;
 	if (EDITOR_GET("filesystem/on_save/compress_binary_resources")) {
@@ -5475,7 +5476,7 @@ bool SceneTreeDock::_apply_instance_overrides_to_source(Node *p_instance, String
 	err = ResourceSaver::save(result, source_path, flags);
 	if (err != OK) {
 		r_error = vformat(TTR("Couldn't save \"%s\" (error %d)."), source_path, err);
-		return false;
+		return FAILED;
 	}
 	EditorFileSystem::get_singleton()->update_file(source_path);
 
@@ -5502,7 +5503,7 @@ bool SceneTreeDock::_apply_instance_overrides_to_source(Node *p_instance, String
 		WARN_PRINT(vformat("Apply Overrides to Source Scene: skipped (not found in %s): %s", source_path, String(", ").join(context.skipped)));
 	}
 	r_applied = context.applied;
-	return true;
+	return OK;
 }
 
 void SceneTreeDock::_apply_to_source_confirmed() {
@@ -5514,12 +5515,69 @@ void SceneTreeDock::_apply_to_source_confirmed() {
 	const String source_path = node->get_scene_file_path();
 	String error;
 	int applied = 0;
-	if (!_apply_instance_overrides_to_source(node, error, applied)) {
+	PackedStringArray skipped;
+	if (_apply_instance_overrides_to_source(node, error, applied, skipped) != OK) {
 		accept->set_text(error);
 		accept->popup_centered();
 		return;
 	}
 	EditorToaster::get_singleton()->popup_str(vformat(TTR("Applied %d edit(s) to \"%s\". Save this scene to keep the cleanup."), applied, source_path));
+}
+
+void SceneTreeDock::_overwrite_source_and_disable_editable_children() {
+	Node *root = EditorNode::get_singleton()->get_edited_scene();
+	ERR_FAIL_NULL(root);
+
+	// Applying recreates the instances, so remember them by path.
+	LocalVector<NodePath> paths;
+	for (Node *node : editor_selection->get_full_selected_node_list()) {
+		if (node && node != root && node->is_instance() && root->is_editable_instance(node)) {
+			paths.push_back(root->get_path_to(node));
+		}
+	}
+	// Nested instances first, so that their edits go to their own scene and not to the outer one.
+	struct DeepestFirst {
+		bool operator()(const NodePath &p_a, const NodePath &p_b) const { return p_a.get_name_count() > p_b.get_name_count(); }
+	};
+	paths.sort_custom<DeepestFirst>();
+
+	int total_applied = 0;
+	for (const NodePath &path : paths) {
+		root = EditorNode::get_singleton()->get_edited_scene();
+		Node *node = root->get_node_or_null(path);
+		ERR_FAIL_NULL(node);
+
+		String error;
+		int applied = 0;
+		PackedStringArray skipped;
+		const Error err = _apply_instance_overrides_to_source(node, error, applied, skipped);
+		if (err != OK && err != ERR_SKIP) {
+			error = error.is_empty() ? TTR("Couldn't overwrite the source scene.") : error;
+		} else if (!skipped.is_empty()) {
+			error = vformat(TTR("Some edits couldn't be written to the source scene:\n%s"), String("\n").join(skipped));
+		} else {
+			total_applied += applied;
+			continue;
+		}
+		// Disabling now would lose the edits that weren't written.
+		accept->set_text(error + "\n\n" + TTR("\"Editable Children\" was left enabled."));
+		accept->popup_centered();
+		return;
+	}
+
+	root = EditorNode::get_singleton()->get_edited_scene();
+	List<Node *> nodes;
+	for (const NodePath &path : paths) {
+		Node *node = root->get_node_or_null(path);
+		if (node) {
+			nodes.push_back(node);
+		}
+	}
+	_toggle_editable_children(nodes, STATE_CHECKED, true);
+
+	if (total_applied > 0) {
+		EditorToaster::get_singleton()->popup_str(vformat(TTR("Applied %d edit(s) to the source scene. Save this scene to keep the cleanup."), total_applied));
+	}
 }
 
 void SceneTreeDock::_edit_subresource(int p_idx, const PopupMenu *p_from_menu) {
@@ -5792,14 +5850,17 @@ SceneTreeDock::SceneTreeDock(Node *p_scene_root, EditorSelection *p_editor_selec
 	delete_tracks_checkbox->set_pressed(true);
 	vb->add_child(delete_tracks_checkbox);
 
-	editable_instance_remove_dialog = memnew(ConfirmationDialog);
-	editable_instance_remove_dialog->set_text(TTRC("Disabling \"Editable Children\" will cause all properties of this subscene's descendant nodes to be reverted to their default.\nFor the reversion to be immediate, the scene needs to be reloaded (changes won't be discarded, but there's no undo)."));
-	editable_instance_remove_dialog->add_button(TTRC("OK (No Reload)"), false, "no_reload");
+	// OEngine: either keep the edits by writing them to the source scene, or drop them. Closing the window cancels.
+	editable_instance_remove_dialog = memnew(AcceptDialog);
+	editable_instance_remove_dialog->set_title(TTRC("Disable Editable Children"));
+	editable_instance_remove_dialog->set_text(TTRC("What should happen to the edits made to this instance's child nodes?\n\nOverwrite Scene: write them into the instance's scene file. Every instance of that scene without its own overrides will change.\nDiscard Changes: return the child nodes to how they are saved in that scene.\n\nThis can't be undone."));
+	editable_instance_remove_dialog->set_ok_button_text(TTRC("Overwrite Scene"));
+	editable_instance_remove_dialog->add_button(TTRC("Discard Changes"), true, "discard");
 	editable_instance_remove_dialog->set_flag(Window::FLAG_RESIZE_DISABLED, true);
 	add_child(editable_instance_remove_dialog);
-	editable_instance_remove_dialog->connect(SceneStringName(confirmed), callable_mp(this, &SceneTreeDock::_toggle_editable_children_from_selection).bind(true));
-	editable_instance_remove_dialog->connect("custom_action", callable_mp(this, &SceneTreeDock::_toggle_editable_children_from_selection).bind(false).unbind(1));
-	editable_instance_remove_dialog->connect("custom_action", callable_mp((Window *)editable_instance_remove_dialog, &ConfirmationDialog::hide).unbind(1));
+	editable_instance_remove_dialog->connect(SceneStringName(confirmed), callable_mp(this, &SceneTreeDock::_overwrite_source_and_disable_editable_children));
+	editable_instance_remove_dialog->connect("custom_action", callable_mp((Window *)editable_instance_remove_dialog, &Window::hide).unbind(1));
+	editable_instance_remove_dialog->connect("custom_action", callable_mp(this, &SceneTreeDock::_toggle_editable_children_from_selection).bind(true).unbind(1));
 
 	placeholder_editable_instance_remove_dialog = memnew(ConfirmationDialog);
 	placeholder_editable_instance_remove_dialog->set_text(TTRC("Enabling \"Load as Placeholder\" will disable \"Editable Children\" and cause all properties of the node to be reverted to their default.\nFor the reversion to be immediate, the scene needs to be reloaded (changes won't be discarded, but there's no undo)"));
