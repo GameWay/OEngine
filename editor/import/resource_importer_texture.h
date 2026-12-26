@@ -91,6 +91,7 @@ protected:
 	Dictionary _load_editor_meta(const String &p_to_path) const;
 
 	static inline void _remap_channels(Ref<Image> &r_image, ChannelRemap p_options[4]);
+	static inline void _adjust_saturation(Ref<Image> &r_image, float p_saturation);
 	static inline void _clamp_hdr_exposure(Ref<Image> &r_image);
 	static inline void _invert_y_channel(Ref<Image> &r_image);
 

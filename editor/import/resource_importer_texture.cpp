@@ -281,6 +281,7 @@ void ResourceImporterTexture::get_import_options(const String &p_path, List<Impo
 	r_options->push_back(ImportOption(PropertyInfo(Variant::FLOAT, "mipmaps/alpha_test_threshold", PROPERTY_HINT_RANGE, "0.01,0.99,0.01"), 0.5));
 	r_options->push_back(ImportOption(PropertyInfo(Variant::INT, "roughness/mode", PROPERTY_HINT_ENUM, "Detect,Disabled,Red,Green,Blue,Alpha,Gray"), 0));
 	r_options->push_back(ImportOption(PropertyInfo(Variant::STRING, "roughness/src_normal", PROPERTY_HINT_FILE, "*.bmp,*.dds,*.exr,*.jpeg,*.jpg,*.hdr,*.png,*.svg,*.tga,*.webp"), ""));
+	r_options->push_back(ImportOption(PropertyInfo(Variant::FLOAT, "process/saturation", PROPERTY_HINT_RANGE, "0,4,0.01,or_greater"), 1.0));
 	r_options->push_back(ImportOption(PropertyInfo(Variant::INT, "process/channel_remap/red", PROPERTY_HINT_ENUM, "Red,Green,Blue,Alpha,Inverted Red,Inverted Green,Inverted Blue,Inverted Alpha,Unused,Zero,One"), 0));
 	r_options->push_back(ImportOption(PropertyInfo(Variant::INT, "process/channel_remap/green", PROPERTY_HINT_ENUM, "Red,Green,Blue,Alpha,Inverted Red,Inverted Green,Inverted Blue,Inverted Alpha,Unused,Zero,One"), 1));
 	r_options->push_back(ImportOption(PropertyInfo(Variant::INT, "process/channel_remap/blue", PROPERTY_HINT_ENUM, "Red,Green,Blue,Alpha,Inverted Red,Inverted Green,Inverted Blue,Inverted Alpha,Unused,Zero,One"), 2));
@@ -682,6 +683,38 @@ void ResourceImporterTexture::_remap_channels(Ref<Image> &r_image, ChannelRemap 
 	}
 }
 
+void ResourceImporterTexture::_adjust_saturation(Ref<Image> &r_image, float p_saturation) {
+	ERR_FAIL_COND_MSG(r_image->is_compressed(), "Cannot adjust the saturation of an image that is already VRAM-compressed.");
+
+	const Image::Format format = r_image->get_format();
+	if (format == Image::FORMAT_L8 || format == Image::FORMAT_LA8 || (Image::get_format_component_mask(format) & 0x7) != 0x7) {
+		// Grayscale, or red and red-green data without a full set of color channels.
+		return;
+	}
+
+	const int height = r_image->get_height();
+	const int width = r_image->get_width();
+
+	for (int y = 0; y < height; y++) {
+		for (int x = 0; x < width; x++) {
+			const Color color = r_image->get_pixel(x, y);
+			const float luma = color.get_luminance();
+
+			// Values above 1.0 extrapolate away from gray, so prevent negative colors in HDR formats.
+			r_image->set_pixel(x, y,
+					Color(MAX(0.0f, Math::lerp(luma, color.r, p_saturation)),
+							MAX(0.0f, Math::lerp(luma, color.g, p_saturation)),
+							MAX(0.0f, Math::lerp(luma, color.b, p_saturation)),
+							color.a));
+		}
+	}
+
+	if (r_image->has_mipmaps()) {
+		// Only the base level was modified, so mipmaps that came with the source file are outdated.
+		r_image->generate_mipmaps();
+	}
+}
+
 void ResourceImporterTexture::_invert_y_channel(Ref<Image> &r_image) {
 	// Inverting the green channel can be used to flip a normal map's direction.
 	// There's no standard when it comes to normal map Y direction, so this is
@@ -750,6 +783,7 @@ Error ResourceImporterTexture::import(ResourceUID::ID p_source_id, const String 
 	const String normal_map = p_options["roughness/src_normal"];
 
 	// Processing.
+	const float saturation = p_options.has("process/saturation") ? MAX(0.0f, float(p_options["process/saturation"])) : 1.0f;
 	const int remap_r = p_options["process/channel_remap/red"];
 	const int remap_g = p_options["process/channel_remap/green"];
 	const int remap_b = p_options["process/channel_remap/blue"];
@@ -870,6 +904,11 @@ Error ResourceImporterTexture::import(ResourceUID::ID p_source_id, const String 
 			if (normal == 1) {
 				target_image->normalize();
 			}
+		}
+
+		// Adjust saturation before remapping, while the channels still hold the source colors.
+		if (saturation != 1.0f) {
+			_adjust_saturation(target_image, saturation);
 		}
 
 		{
