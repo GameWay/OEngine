@@ -101,6 +101,18 @@ class MaterialEditor : public Control {
 	void _on_box_switch_pressed();
 	void _on_quad_switch_pressed();
 
+	// Zoomable mode (used by the large dialog).
+	bool zoomable = false;
+	real_t zoom = 1.0;
+	Button *zoom_button = nullptr;
+
+	void _set_zoom(real_t p_zoom);
+	void _zoom_reset();
+	void _pan(const Vector2 &p_relative);
+	void _update_keep_aspect();
+	bool _zoomable_gui_input(const Ref<InputEvent> &p_event);
+	void _popup_material_dialog();
+
 	void _set_rotation(real_t p_x_degrees, real_t p_y_degrees);
 	void _store_rotation_metadata();
 	void _update_rotation();

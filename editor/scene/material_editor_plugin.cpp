@@ -40,6 +40,7 @@
 #include "scene/gui/box_container.h"
 #include "scene/gui/button.h"
 #include "scene/gui/color_rect.h"
+#include "scene/gui/dialogs.h"
 #include "scene/gui/label.h"
 #include "scene/gui/subviewport_container.h"
 #include "scene/main/viewport.h"
@@ -83,8 +84,144 @@ Ref<ShaderMaterial> MaterialEditor::make_shader_material(const Ref<Material> &p_
 	return smat;
 }
 
+// The camera uses a low field of view so the sphere/box/quad is fully encompassed within the preview,
+// without much distortion.
+static constexpr real_t PREVIEW_CAMERA_FOV = 20.0;
+static constexpr real_t PREVIEW_CAMERA_DISTANCE = 1.1;
+static constexpr real_t PREVIEW_CAMERA_NEAR = 0.1;
+static constexpr real_t PREVIEW_CAMERA_FAR = 10.0;
+
+void MaterialEditor::_set_zoom(real_t p_zoom) {
+	// The upper limit keeps the field of view above the minimum of 1 degree supported by the camera.
+	zoom = CLAMP(p_zoom, (real_t)0.25, (real_t)16.0);
+	// Narrow the field of view instead of moving the camera, so that the perspective doesn't change
+	// and the mesh is never clipped by the near plane.
+	const real_t half_height = Math::tan(Math::deg_to_rad(PREVIEW_CAMERA_FOV * (real_t)0.5)) / zoom;
+	camera->set_perspective(Math::rad_to_deg(Math::atan(half_height) * 2), PREVIEW_CAMERA_NEAR, PREVIEW_CAMERA_FAR);
+	if (zoom_button) {
+		zoom_button->set_text(itos(Math::round(zoom * 100.0)) + "%");
+	}
+}
+
+void MaterialEditor::_zoom_reset() {
+	camera->set_h_offset(0);
+	camera->set_v_offset(0);
+	_set_zoom(1.0);
+}
+
+void MaterialEditor::_pan(const Vector2 &p_relative) {
+	const Size2 view_size = get_size();
+	const real_t view_side = MIN(view_size.x, view_size.y); // See `_update_keep_aspect()`.
+	if (view_side <= 0) {
+		return;
+	}
+	// World units per pixel at the mesh's distance, so that the mesh follows the cursor.
+	const real_t scale = 2 * PREVIEW_CAMERA_DISTANCE * Math::tan(Math::deg_to_rad(camera->get_fov() * (real_t)0.5)) / view_side;
+	const real_t limit = 0.25; // Keep the mesh within reach.
+	camera->set_h_offset(CLAMP(camera->get_h_offset() - p_relative.x * scale, -limit, limit));
+	camera->set_v_offset(CLAMP(camera->get_v_offset() + p_relative.y * scale, -limit, limit));
+}
+
+void MaterialEditor::_update_keep_aspect() {
+	// Fit the mesh to the smaller side, as the dialog can be resized to any proportions.
+	const Size2 view_size = get_size();
+	camera->set_keep_aspect_mode(view_size.x < view_size.y ? Camera3D::KEEP_WIDTH : Camera3D::KEEP_HEIGHT);
+}
+
+bool MaterialEditor::_zoomable_gui_input(const Ref<InputEvent> &p_event) {
+	const Ref<InputEventMouseButton> mb = p_event;
+	if (mb.is_valid() && mb->is_pressed() && (mb->get_button_index() == MouseButton::WHEEL_UP || mb->get_button_index() == MouseButton::WHEEL_DOWN)) {
+		const real_t step = mb->get_factor() > 0 ? 1.0 + 0.15 * mb->get_factor() : 1.15;
+		_set_zoom(mb->get_button_index() == MouseButton::WHEEL_UP ? zoom * step : zoom / step);
+		return true;
+	}
+
+	const Ref<InputEventMouseMotion> mm = p_event;
+	if (mm.is_valid() && mm->get_button_mask().has_flag(MouseButtonMask::MIDDLE)) {
+		_pan(mm->get_relative());
+		return true;
+	}
+
+	const Ref<InputEventMagnifyGesture> mg = p_event;
+	if (mg.is_valid()) {
+		_set_zoom(zoom * mg->get_factor());
+		return true;
+	}
+	return false;
+}
+
+void MaterialEditor::_popup_material_dialog() {
+	ERR_FAIL_COND(material.is_null());
+
+	String title = material->is_built_in() ? String() : material->get_path().get_file();
+	if (title.is_empty()) {
+		title = material->get_name();
+	}
+
+	AcceptDialog *dialog = memnew(AcceptDialog);
+	dialog->set_title(title.is_empty() ? TTR("Material Preview") : vformat(TTR("Material Preview: %s"), title));
+
+	VBoxContainer *vb = memnew(VBoxContainer);
+	dialog->add_child(vb);
+
+	// Shares the material, so changes made in the inspector are visible right away.
+	MaterialEditor *big_preview = memnew(MaterialEditor);
+	big_preview->zoomable = true;
+	big_preview->set_custom_minimum_size(Size2(256, 256) * EDSCALE);
+	big_preview->set_v_size_flags(SIZE_EXPAND_FILL);
+	// The mesh fills much more of the screen than in the inspector, make the sphere's outline smoother.
+	big_preview->sphere_mesh->set_radial_segments(128);
+	big_preview->sphere_mesh->set_rings(64);
+	big_preview->light_1_switch->set_pressed_no_signal(light_1_switch->is_pressed());
+	big_preview->light_2_switch->set_pressed_no_signal(light_2_switch->is_pressed());
+	big_preview->_on_light_1_switch_pressed();
+	big_preview->_on_light_2_switch_pressed();
+
+	if (material->get_shader_mode() == Shader::MODE_SPATIAL) {
+		HBoxContainer *toolbar = memnew(HBoxContainer);
+		toolbar->set_alignment(BoxContainer::ALIGNMENT_END);
+		vb->add_child(toolbar);
+
+		Button *button = memnew(Button);
+		button->set_flat(true);
+		button->set_text("100%");
+		button->set_tooltip_text(TTRC("Zoom level. Mouse Wheel to zoom, drag to rotate, Middle Mouse Button to pan.\nClick (or double-click the preview) to reset."));
+		button->connect(SceneStringName(pressed), callable_mp(big_preview, &MaterialEditor::_zoom_reset));
+		toolbar->add_child(button);
+		big_preview->zoom_button = button;
+	}
+
+	vb->add_child(big_preview);
+	big_preview->edit(material, camera->get_environment());
+
+	// The dialog frees itself once closed.
+	dialog->connect(SceneStringName(confirmed), callable_mp((Node *)dialog, &Node::queue_free), CONNECT_DEFERRED);
+	dialog->connect("canceled", callable_mp((Node *)dialog, &Node::queue_free), CONNECT_DEFERRED);
+	EditorNode::get_singleton()->get_gui_base()->add_child(dialog);
+	dialog->popup_centered_clamped(Size2(1000, 900) * EDSCALE, 0.8);
+}
+
 void MaterialEditor::gui_input(const Ref<InputEvent> &p_event) {
 	ERR_FAIL_COND(p_event.is_null());
+
+	const Ref<InputEventMouseButton> mb = p_event;
+	if (mb.is_valid() && mb->is_pressed() && mb->is_double_click() && mb->get_button_index() == MouseButton::LEFT) {
+		// The shape and light buttons pass their events here, ignore quick clicks on them.
+		if (material.is_valid() && !Object::cast_to<BaseButton>(get_viewport()->gui_get_hovered_control())) {
+			accept_event();
+			if (zoomable) {
+				_zoom_reset();
+			} else {
+				_popup_material_dialog();
+			}
+		}
+		return;
+	}
+
+	if (zoomable && _zoomable_gui_input(p_event)) {
+		accept_event();
+		return;
+	}
 
 	Ref<InputEventMouseMotion> mm = p_event;
 	if (mm.is_valid() && (mm->get_button_mask().has_flag(MouseButtonMask::LEFT))) {
@@ -141,6 +278,12 @@ void MaterialEditor::_notification(int p_what) {
 			if (!is_unsupported_shader_mode) {
 				Size2 size = get_size();
 				draw_texture_rect(theme_cache.checkerboard, Rect2(Point2(), size), true);
+			}
+		} break;
+
+		case NOTIFICATION_RESIZED: {
+			if (zoomable) {
+				_update_keep_aspect();
 			}
 		} break;
 
@@ -318,10 +461,8 @@ MaterialEditor::MaterialEditor() {
 	viewport->set_msaa_3d(Viewport::MSAA_4X);
 
 	camera = memnew(Camera3D);
-	camera->set_transform(Transform3D(Basis(), Vector3(0, 0, 1.1)));
-	// Use low field of view so the sphere/box/quad is fully encompassed within the preview,
-	// without much distortion.
-	camera->set_perspective(20, 0.1, 10);
+	camera->set_transform(Transform3D(Basis(), Vector3(0, 0, PREVIEW_CAMERA_DISTANCE)));
+	camera->set_perspective(PREVIEW_CAMERA_FOV, PREVIEW_CAMERA_NEAR, PREVIEW_CAMERA_FAR);
 	camera->make_current();
 	if (GLOBAL_GET("rendering/lights_and_shadows/use_physical_light_units")) {
 		camera_attributes.instantiate();
