@@ -82,6 +82,7 @@
 #include <psapi.h>
 #include <shellapi.h>
 #include <shellscalingapi.h>
+#include <shlobj.h>
 #include <shlwapi.h>
 #include <shobjidl.h>
 #include <wbemcli.h>
@@ -8094,6 +8095,47 @@ void DisplayServerWindows::tablet_set_current_driver(const String &p_driver) {
 	}
 }
 
+#ifdef TOOLS_ENABLED
+// Without a description, Explorer shows project files as "GODOT File".
+// Existing associations and descriptions are left untouched.
+static void _register_project_file_type() {
+	static constexpr WCHAR description[] = L"" GODOT_VERSION_NAME " Project";
+
+	WCHAR prog_id[256] = {};
+	DWORD size = sizeof(prog_id);
+	const bool has_prog_id = RegGetValueW(HKEY_CLASSES_ROOT, L".godot", nullptr, RRF_RT_REG_SZ, nullptr, prog_id, &size) == ERROR_SUCCESS && prog_id[0] != 0;
+	if (!has_prog_id) {
+		wcscpy_s(prog_id, L"OEngine.Project");
+	}
+
+	WCHAR current[256] = {};
+	size = sizeof(current);
+	const LSTATUS status = RegGetValueW(HKEY_CLASSES_ROOT, prog_id, nullptr, RRF_RT_REG_SZ, nullptr, current, &size);
+	const bool has_description = status == ERROR_MORE_DATA || (status == ERROR_SUCCESS && current[0] != 0);
+	if (has_prog_id && has_description) {
+		return;
+	}
+
+	// Per-user classes, no administrator rights needed.
+	HKEY classes;
+	if (RegCreateKeyExW(HKEY_CURRENT_USER, L"Software\\Classes", 0, nullptr, 0, KEY_WRITE, nullptr, &classes, nullptr) != ERROR_SUCCESS) {
+		return;
+	}
+	bool changed = false;
+	if (!has_description) {
+		changed |= RegSetKeyValueW(classes, prog_id, nullptr, REG_SZ, description, sizeof(description)) == ERROR_SUCCESS;
+	}
+	if (!has_prog_id) {
+		changed |= RegSetKeyValueW(classes, L".godot", nullptr, REG_SZ, prog_id, (DWORD)((wcslen(prog_id) + 1) * sizeof(WCHAR))) == ERROR_SUCCESS;
+	}
+	RegCloseKey(classes);
+
+	if (changed) {
+		SHChangeNotify(SHCNE_ASSOCCHANGED, SHCNF_IDLIST, nullptr, nullptr);
+	}
+}
+#endif // TOOLS_ENABLED
+
 DisplayServerWindows::DisplayServerWindows(const String &p_rendering_driver, DisplayServerEnums::WindowMode p_mode, DisplayServerEnums::VSyncMode p_vsync_mode, uint32_t p_flags, const Vector2i *p_position, const Vector2i &p_resolution, int p_screen, DisplayServerEnums::Context p_context, int64_t p_parent_window, Error &r_error) {
 	KeyMappingWindows::initialize();
 
@@ -8286,6 +8328,9 @@ DisplayServerWindows::DisplayServerWindows(const String &p_rendering_driver, Dis
 	String appname;
 	if (Engine::get_singleton()->is_editor_hint()) {
 		appname = "Godot.GodotEditor." + String(GODOT_VERSION_FULL_CONFIG);
+#ifdef TOOLS_ENABLED
+		_register_project_file_type();
+#endif
 	} else {
 		String name = GLOBAL_GET("application/config/name");
 		String version = GLOBAL_GET("application/config/version");
