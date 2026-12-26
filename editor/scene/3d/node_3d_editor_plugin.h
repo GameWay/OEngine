@@ -42,6 +42,7 @@
 
 class AcceptDialog;
 class Button;
+class ButtonGroup;
 class CheckBox;
 class ColorPickerButton;
 class ConfirmationDialog;
@@ -193,7 +194,6 @@ private:
 		MENU_TOOL_USE_SNAP,
 		MENU_TOOL_USE_TRACKBALL,
 		MENU_TOOL_PRESERVE_CHILDREN_TRANSFORM,
-		MENU_TRANSFORM_CONFIGURE_SNAP,
 		MENU_TRANSFORM_DIALOG,
 		MENU_VIEW_USE_1_VIEWPORT,
 		MENU_VIEW_USE_2_VIEWPORTS,
@@ -220,7 +220,6 @@ private:
 	Button *tool_button[TOOL_MAX];
 	Button *tool_option_button[TOOL_OPT_MAX];
 
-	MenuButton *snap_menu = nullptr;
 	MenuButton *transform_menu = nullptr;
 	PopupMenu *gizmos_menu = nullptr;
 	MenuButton *view_layout_menu = nullptr;
@@ -231,16 +230,12 @@ private:
 
 	AcceptDialog *accept = nullptr;
 
-	ConfirmationDialog *snap_dialog = nullptr;
 	ConfirmationDialog *xform_dialog = nullptr;
 	ConfirmationDialog *settings_dialog = nullptr;
 
 	bool snap_enabled = false;
 	bool vertex_snap_origin_mode = false;
 	bool vertex_snap_use_collision = false;
-	EditorSpinSlider *snap_translate = nullptr;
-	EditorSpinSlider *snap_rotate = nullptr;
-	EditorSpinSlider *snap_scale = nullptr;
 
 	bool trackball_enabled = false;
 
@@ -254,7 +249,27 @@ private:
 	SpinBox *settings_znear = nullptr;
 	SpinBox *settings_zfar = nullptr;
 
-	void _snap_changed();
+	// OEngine: snap options popup in the toolbar.
+	Button *snap_options_button = nullptr;
+	PopupPanel *snap_options_popup = nullptr;
+	CheckBox *vertex_snap_base_vertex = nullptr;
+	CheckBox *vertex_snap_base_origin = nullptr;
+	CheckBox *vertex_snap_source_mesh = nullptr;
+	CheckBox *vertex_snap_source_collision = nullptr;
+	SpinBox *snap_translate = nullptr; // In centimeters.
+	LocalVector<CheckBox *> snap_translate_presets;
+	SpinBox *snap_rotate = nullptr; // In degrees.
+	SpinBox *snap_scale = nullptr; // In percent.
+
+	CheckBox *_add_vertex_snap_option(Control *p_parent, const String &p_text, const Ref<ButtonGroup> &p_group, int p_option);
+	SpinBox *_add_snap_field(Control *p_parent, const String &p_text, const String &p_unit, double p_min, double p_max, double p_step);
+	void _snap_options_button_pressed();
+	void _snap_options_popup_hidden();
+	void _set_translate_snap_cm(double p_centimeters);
+	void _set_rotate_snap(double p_degrees);
+	void _set_scale_snap(double p_percent);
+	void _update_vertex_snap_options();
+
 	void _snap_update();
 	void _update_vertex_snap_tooltips();
 	void _xform_dialog_action();

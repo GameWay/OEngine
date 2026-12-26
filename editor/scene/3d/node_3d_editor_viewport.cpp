@@ -6801,6 +6801,7 @@ void Node3DEditorViewport::update_transform(bool p_shift) {
 
 			if (spatial_editor->is_snap_enabled()) {
 				snap = spatial_editor->get_translate_snap();
+				snap_step_decimals = MAX(snap_step_decimals, Math::range_step_decimals(snap));
 			}
 			Vector3 motion_snapped = motion;
 			motion_snapped.snapf(snap);

@@ -466,18 +466,12 @@ void Node3DEditor::set_state(const Dictionary &p_state) {
 
 	if (d.has("vertex_snap_origin_mode")) {
 		vertex_snap_origin_mode = d["vertex_snap_origin_mode"];
-		int idx_vertex = snap_menu->get_popup()->get_item_index(MENU_VERTEX_SNAP_BASE_VERTEX);
-		int idx_origin = snap_menu->get_popup()->get_item_index(MENU_VERTEX_SNAP_BASE_ORIGIN);
-		snap_menu->get_popup()->set_item_checked(idx_vertex, !vertex_snap_origin_mode);
-		snap_menu->get_popup()->set_item_checked(idx_origin, vertex_snap_origin_mode);
+		_update_vertex_snap_options();
 	}
 
 	if (d.has("vertex_snap_use_collision")) {
 		vertex_snap_use_collision = d["vertex_snap_use_collision"];
-		int idx_mesh = snap_menu->get_popup()->get_item_index(MENU_VERTEX_SNAP_SOURCE_MESH);
-		int idx_collision = snap_menu->get_popup()->get_item_index(MENU_VERTEX_SNAP_SOURCE_COLLISION);
-		snap_menu->get_popup()->set_item_checked(idx_mesh, !vertex_snap_use_collision);
-		snap_menu->get_popup()->set_item_checked(idx_collision, vertex_snap_use_collision);
+		_update_vertex_snap_options();
 	}
 
 	if (d.has("local_coords")) {
@@ -639,32 +633,118 @@ void Node3DEditor::edit(Node3D *p_spatial) {
 	}
 }
 
-void Node3DEditor::_snap_changed() {
-	snap_translate_value = snap_translate->get_value();
-	snap_rotate_value = snap_rotate->get_value();
-	snap_scale_value = snap_scale->get_value();
+// Translate snap steps offered in the toolbar, in centimeters.
+struct TranslateSnapPreset {
+	const char *label;
+	double centimeters;
+};
 
+static constexpr TranslateSnapPreset TRANSLATE_SNAP_PRESETS[] = {
+	{ TTRC("1 cm"), 1.0 },
+	{ TTRC("10 cm"), 10.0 },
+	{ TTRC("1 m"), 100.0 },
+	{ TTRC("10 m"), 1000.0 },
+	{ TTRC("100 m"), 10000.0 },
+};
+
+CheckBox *Node3DEditor::_add_vertex_snap_option(Control *p_parent, const String &p_text, const Ref<ButtonGroup> &p_group, int p_option) {
+	CheckBox *option = memnew(CheckBox);
+	option->set_text(p_text);
+	option->set_button_group(p_group);
+	option->connect(SceneStringName(pressed), callable_mp(this, &Node3DEditor::_menu_item_pressed).bind(p_option));
+	p_parent->add_child(option);
+	return option;
+}
+
+SpinBox *Node3DEditor::_add_snap_field(Control *p_parent, const String &p_text, const String &p_unit, double p_min, double p_max, double p_step) {
+	p_parent->add_child(memnew(Label(p_text)));
+
+	HBoxContainer *row = memnew(HBoxContainer);
+	p_parent->add_child(row);
+
+	SpinBox *field = memnew(SpinBox);
+	field->set_min(p_min);
+	field->set_max(p_max);
+	field->set_step(p_step);
+	field->set_custom_arrow_step(1.0);
+	field->set_custom_arrow_round(true);
+	field->set_accessibility_name(p_text);
+	field->set_h_size_flags(SIZE_EXPAND_FILL);
+	// Deferred, so that SpinBox handles the submitted text first.
+	field->get_line_edit()->connect(SceneStringName(text_submitted), callable_mp((Window *)snap_options_popup, &Window::hide).unbind(1), CONNECT_DEFERRED);
+	row->add_child(field);
+
+	// SpinBox hides its own suffix while editing, so the unit is a separate label.
+	Label *unit = memnew(Label(p_unit));
+	unit->set_custom_minimum_size(Size2(24 * EDSCALE, 0));
+	row->add_child(unit);
+
+	return field;
+}
+
+void Node3DEditor::_snap_options_button_pressed() {
+	_snap_update();
+
+	snap_options_popup->reset_size();
+	snap_options_popup->set_position(snap_options_button->get_screen_position() + Vector2(0, snap_options_button->get_size().height));
+	snap_options_popup->popup();
+
+	// Let the user type a translate step right away.
+	LineEdit *line_edit = snap_translate->get_line_edit();
+	line_edit->grab_focus();
+	line_edit->select_all();
+}
+
+void Node3DEditor::_snap_options_popup_hidden() {
+	// Losing focus makes SpinBox apply the typed value, or revert it if Escape was pressed.
+	snap_options_popup->gui_release_focus();
+}
+
+void Node3DEditor::_set_translate_snap_cm(double p_centimeters) {
+	snap_translate_value = p_centimeters / 100.0;
 	EditorSettings::get_singleton()->set_project_metadata("3d_editor", "snap_translate_value", snap_translate_value);
+	_snap_update();
+}
+
+void Node3DEditor::_set_rotate_snap(double p_degrees) {
+	snap_rotate_value = p_degrees;
 	EditorSettings::get_singleton()->set_project_metadata("3d_editor", "snap_rotate_value", snap_rotate_value);
+}
+
+void Node3DEditor::_set_scale_snap(double p_percent) {
+	snap_scale_value = p_percent;
 	EditorSettings::get_singleton()->set_project_metadata("3d_editor", "snap_scale_value", snap_scale_value);
 }
 
 void Node3DEditor::_snap_update() {
-	snap_translate->set_value(snap_translate_value);
-	snap_rotate->set_value(snap_rotate_value);
-	snap_scale->set_value(snap_scale_value);
+	const double centimeters = snap_translate_value * 100.0;
+	snap_translate->set_value_no_signal(centimeters);
+	for (uint32_t i = 0; i < snap_translate_presets.size(); i++) {
+		snap_translate_presets[i]->set_pressed_no_signal(Math::is_equal_approx(centimeters, TRANSLATE_SNAP_PRESETS[i].centimeters));
+	}
+	snap_rotate->set_value_no_signal(snap_rotate_value);
+	snap_scale->set_value_no_signal(snap_scale_value);
+
+	const String step = centimeters < 100.0 ? vformat(TTR("%s cm"), String::num(centimeters, 2)) : vformat(TTR("%s m"), String::num(centimeters / 100.0, 4));
+	snap_options_button->set_tooltip_text(vformat(TTR("Snap options.\nTranslate snap step: %s\nUsed while holding %s, or when Use Snap is enabled."), step, keycode_get_string((Key)KeyModifierMask::CMD_OR_CTRL).trim_suffix("+")));
+}
+
+void Node3DEditor::_update_vertex_snap_options() {
+	vertex_snap_base_vertex->set_pressed_no_signal(!vertex_snap_origin_mode);
+	vertex_snap_base_origin->set_pressed_no_signal(vertex_snap_origin_mode);
+	vertex_snap_source_mesh->set_pressed_no_signal(!vertex_snap_use_collision);
+	vertex_snap_source_collision->set_pressed_no_signal(vertex_snap_use_collision);
 }
 
 void Node3DEditor::_update_vertex_snap_tooltips() {
 	String snap_key = ED_GET_SHORTCUT("spatial_editor/vertex_snap")->get_as_text();
-	PopupMenu *p = snap_menu->get_popup();
-	p->set_item_tooltip(p->get_item_index(MENU_VERTEX_SNAP_BASE_VERTEX),
+	vertex_snap_base_vertex->set_tooltip_text(
 			vformat(TTR("Hold %s to highlight a vertex on the currently selected node,\nthen drag to move the node and snap it to vertices on neighboring nodes.\n\nFor nodes without a vertex-based representation,\nSnap Origin to Vertex is always used instead."), snap_key));
-	p->set_item_tooltip(p->get_item_index(MENU_VERTEX_SNAP_BASE_ORIGIN),
+	vertex_snap_base_origin->set_tooltip_text(
 			vformat(TTR("Hold %s to highlight another node's vertex,\nthen click to teleport the selected node to the highlighted vertex."), snap_key));
-	p->set_item_tooltip(p->get_item_index(MENU_VERTEX_SNAP_SOURCE_MESH),
+	vertex_snap_source_mesh->set_tooltip_text(
 			TTR("Snap to vertices of visual meshes.\nHold Shift while vertex snapping to temporarily snap to collision shapes instead."));
-	p->set_item_tooltip(p->get_item_index(MENU_VERTEX_SNAP_SOURCE_COLLISION),
+	vertex_snap_source_collision->set_tooltip_text(
 			TTR("Snap to vertices of collision shapes.\nHold Shift while vertex snapping to temporarily snap to mesh vertices instead."));
 }
 
@@ -830,36 +910,21 @@ void Node3DEditor::_menu_item_pressed(int p_option) {
 				viewports[i]->update_transform_gizmo_highlight();
 			}
 		} break;
-		case MENU_TRANSFORM_CONFIGURE_SNAP: {
-			snap_dialog->popup_centered(Size2(200, 180));
-		} break;
 		case MENU_VERTEX_SNAP_BASE_VERTEX: {
 			vertex_snap_origin_mode = false;
-			int idx_vertex = snap_menu->get_popup()->get_item_index(MENU_VERTEX_SNAP_BASE_VERTEX);
-			int idx_origin = snap_menu->get_popup()->get_item_index(MENU_VERTEX_SNAP_BASE_ORIGIN);
-			snap_menu->get_popup()->set_item_checked(idx_vertex, true);
-			snap_menu->get_popup()->set_item_checked(idx_origin, false);
+			_update_vertex_snap_options();
 		} break;
 		case MENU_VERTEX_SNAP_BASE_ORIGIN: {
 			vertex_snap_origin_mode = true;
-			int idx_vertex = snap_menu->get_popup()->get_item_index(MENU_VERTEX_SNAP_BASE_VERTEX);
-			int idx_origin = snap_menu->get_popup()->get_item_index(MENU_VERTEX_SNAP_BASE_ORIGIN);
-			snap_menu->get_popup()->set_item_checked(idx_vertex, false);
-			snap_menu->get_popup()->set_item_checked(idx_origin, true);
+			_update_vertex_snap_options();
 		} break;
 		case MENU_VERTEX_SNAP_SOURCE_MESH: {
 			vertex_snap_use_collision = false;
-			int idx_mesh = snap_menu->get_popup()->get_item_index(MENU_VERTEX_SNAP_SOURCE_MESH);
-			int idx_collision = snap_menu->get_popup()->get_item_index(MENU_VERTEX_SNAP_SOURCE_COLLISION);
-			snap_menu->get_popup()->set_item_checked(idx_mesh, true);
-			snap_menu->get_popup()->set_item_checked(idx_collision, false);
+			_update_vertex_snap_options();
 		} break;
 		case MENU_VERTEX_SNAP_SOURCE_COLLISION: {
 			vertex_snap_use_collision = true;
-			int idx_mesh = snap_menu->get_popup()->get_item_index(MENU_VERTEX_SNAP_SOURCE_MESH);
-			int idx_collision = snap_menu->get_popup()->get_item_index(MENU_VERTEX_SNAP_SOURCE_COLLISION);
-			snap_menu->get_popup()->set_item_checked(idx_mesh, false);
-			snap_menu->get_popup()->set_item_checked(idx_collision, true);
+			_update_vertex_snap_options();
 		} break;
 		case MENU_TRANSFORM_DIALOG: {
 			for (int i = 0; i < 3; i++) {
@@ -3695,28 +3760,59 @@ Node3DEditor::Node3DEditor() {
 	tool_option_button[TOOL_OPT_USE_SNAP]->set_accessibility_name(TTRC("Use Snap"));
 	tool_option_button[TOOL_OPT_USE_SNAP]->set_button_icon(EditorIconManager::get_icon(SNAME("Snap")));
 
-	snap_menu = memnew(MenuButton);
-	snap_hbox->add_child(snap_menu);
-	snap_menu->set_flat(false);
-	snap_menu->set_theme_type_variation("FlatMenuButtonNoIconTint");
-	snap_menu->set_h_size_flags(SIZE_SHRINK_END);
-	snap_menu->set_tooltip_text(TTRC("Selection options."));
-	snap_menu->set_button_icon(EditorIconManager::get_icon(SNAME("GuiDropdown")));
+	snap_options_button = memnew(Button);
+	snap_options_button->set_theme_type_variation(SceneStringName(FlatButton));
+	snap_options_button->set_accessibility_name(TTRC("Snap Options"));
+	snap_options_button->set_button_icon(EditorIconManager::get_icon(SNAME("GuiTabMenuHl")));
+	snap_options_button->set_shortcut(ED_SHORTCUT("spatial_editor/configure_snap", TTRC("Configure Snap...")));
+	snap_options_button->set_shortcut_context(this);
+	snap_options_button->set_shortcut_in_tooltip(false);
+	snap_options_button->connect(SceneStringName(pressed), callable_mp(this, &Node3DEditor::_snap_options_button_pressed));
+	snap_hbox->add_child(snap_options_button);
 
-	PopupMenu *snap_p = snap_menu->get_popup();
-	snap_p->set_hide_on_checkable_item_selection(false);
-	snap_p->add_radio_check_item(TTRC("Snap Vertex to Vertex"), MENU_VERTEX_SNAP_BASE_VERTEX);
-	snap_p->set_item_checked(snap_p->get_item_index(MENU_VERTEX_SNAP_BASE_VERTEX), true);
-	snap_p->add_radio_check_item(TTRC("Snap Origin to Vertex"), MENU_VERTEX_SNAP_BASE_ORIGIN);
+	snap_options_popup = memnew(PopupPanel);
+	snap_options_popup->connect("popup_hide", callable_mp(this, &Node3DEditor::_snap_options_popup_hidden));
+	add_child(snap_options_popup);
 
-	snap_p->add_separator();
-	snap_p->add_radio_check_item(TTRC("Snap to Mesh Vertices"), MENU_VERTEX_SNAP_SOURCE_MESH);
-	snap_p->set_item_checked(snap_p->get_item_index(MENU_VERTEX_SNAP_SOURCE_MESH), true);
-	snap_p->add_radio_check_item(TTRC("Snap to Collision Vertices"), MENU_VERTEX_SNAP_SOURCE_COLLISION);
+	VBoxContainer *snap_vbox = memnew(VBoxContainer);
+	snap_options_popup->add_child(snap_vbox);
 
-	snap_p->add_separator();
-	snap_p->add_shortcut(ED_SHORTCUT("spatial_editor/configure_snap", TTRC("Configure Snap...")), MENU_TRANSFORM_CONFIGURE_SNAP);
-	snap_p->connect(SceneStringName(id_pressed), callable_mp(this, &Node3DEditor::_menu_item_pressed));
+	Ref<ButtonGroup> vertex_snap_base_group;
+	vertex_snap_base_group.instantiate();
+	vertex_snap_base_vertex = _add_vertex_snap_option(snap_vbox, TTRC("Snap Vertex to Vertex"), vertex_snap_base_group, MENU_VERTEX_SNAP_BASE_VERTEX);
+	vertex_snap_base_origin = _add_vertex_snap_option(snap_vbox, TTRC("Snap Origin to Vertex"), vertex_snap_base_group, MENU_VERTEX_SNAP_BASE_ORIGIN);
+
+	snap_vbox->add_child(memnew(HSeparator));
+
+	Ref<ButtonGroup> vertex_snap_source_group;
+	vertex_snap_source_group.instantiate();
+	vertex_snap_source_mesh = _add_vertex_snap_option(snap_vbox, TTRC("Snap to Mesh Vertices"), vertex_snap_source_group, MENU_VERTEX_SNAP_SOURCE_MESH);
+	vertex_snap_source_collision = _add_vertex_snap_option(snap_vbox, TTRC("Snap to Collision Vertices"), vertex_snap_source_group, MENU_VERTEX_SNAP_SOURCE_COLLISION);
+	_update_vertex_snap_options();
+
+	snap_vbox->add_child(memnew(HSeparator));
+
+	snap_translate = _add_snap_field(snap_vbox, TTRC("Translate Snap"), TTRC("cm"), 0.01, 10000.0, 0.01);
+	snap_translate->connect(SceneStringName(value_changed), callable_mp(this, &Node3DEditor::_set_translate_snap_cm));
+
+	Ref<ButtonGroup> snap_translate_group;
+	snap_translate_group.instantiate();
+	for (const TranslateSnapPreset &preset : TRANSLATE_SNAP_PRESETS) {
+		CheckBox *preset_button = memnew(CheckBox);
+		preset_button->set_text(preset.label);
+		preset_button->set_button_group(snap_translate_group);
+		preset_button->connect(SceneStringName(pressed), callable_mp(this, &Node3DEditor::_set_translate_snap_cm).bind(preset.centimeters));
+		snap_vbox->add_child(preset_button);
+		snap_translate_presets.push_back(preset_button);
+	}
+
+	snap_vbox->add_child(memnew(HSeparator));
+
+	snap_rotate = _add_snap_field(snap_vbox, TTRC("Rotate Snap"), U"°", 0.0, 360.0, 0.1);
+	snap_rotate->connect(SceneStringName(value_changed), callable_mp(this, &Node3DEditor::_set_rotate_snap));
+
+	snap_scale = _add_snap_field(snap_vbox, TTRC("Scale Snap"), "%", 0.0, 100.0, 1.0);
+	snap_scale->connect(SceneStringName(value_changed), callable_mp(this, &Node3DEditor::_set_scale_snap));
 
 	main_flow->add_child(memnew(VSeparator));
 
@@ -3905,42 +4001,6 @@ Node3DEditor::Node3DEditor() {
 		viewports[i]->set_custom_minimum_size(Size2(39, 39));
 		viewport_base->add_viewport(viewports[i], i);
 	}
-
-	/* SNAP DIALOG */
-
-	snap_dialog = memnew(ConfirmationDialog);
-	snap_dialog->set_title(TTRC("Snap Settings"));
-	add_child(snap_dialog);
-	snap_dialog->connect(SceneStringName(confirmed), callable_mp(this, &Node3DEditor::_snap_changed));
-	snap_dialog->get_cancel_button()->connect(SceneStringName(pressed), callable_mp(this, &Node3DEditor::_snap_update));
-
-	VBoxContainer *snap_dialog_vbc = memnew(VBoxContainer);
-	snap_dialog->add_child(snap_dialog_vbc);
-
-	snap_translate = memnew(EditorSpinSlider);
-	snap_translate->set_min(0.0);
-	snap_translate->set_step(0.001);
-	snap_translate->set_max(10.0);
-	snap_translate->set_suffix("m");
-	snap_translate->set_allow_greater(true);
-	snap_translate->set_accessibility_name(TTRC("Translate Snap"));
-	snap_dialog_vbc->add_margin_child(TTR("Translate Snap:"), snap_translate);
-
-	snap_rotate = memnew(EditorSpinSlider);
-	snap_rotate->set_min(0.0);
-	snap_rotate->set_step(0.1);
-	snap_rotate->set_max(360);
-	snap_rotate->set_suffix(U"°");
-	snap_rotate->set_accessibility_name(TTRC("Rotate Snap"));
-	snap_dialog_vbc->add_margin_child(TTR("Rotate Snap:"), snap_rotate);
-
-	snap_scale = memnew(EditorSpinSlider);
-	snap_scale->set_min(0.0);
-	snap_scale->set_step(1.0);
-	snap_scale->set_max(100);
-	snap_scale->set_suffix("%");
-	snap_scale->set_accessibility_name(TTRC("Scale Snap"));
-	snap_dialog_vbc->add_margin_child(TTR("Scale Snap:"), snap_scale);
 
 	/* SETTINGS DIALOG */
 
