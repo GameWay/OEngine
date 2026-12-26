@@ -165,6 +165,8 @@ protected:
 	int current_state;
 	HashSet<EditorNode3DGizmo *> current_gizmos;
 	HashMap<String, Vector<Ref<StandardMaterial3D>>> materials;
+	// Used for the hovered or dragged handle, by the ID of the regular handle material.
+	HashMap<ObjectID, Ref<StandardMaterial3D>> handle_highlight_materials;
 
 	static void _bind_methods();
 	virtual bool has_gizmo(Node3D *p_spatial);
@@ -201,6 +203,7 @@ public:
 	void add_material(const String &p_name, Ref<StandardMaterial3D> p_material);
 
 	Ref<StandardMaterial3D> get_material(const String &p_name, const Ref<EditorNode3DGizmo> &p_gizmo = Ref<EditorNode3DGizmo>());
+	Ref<StandardMaterial3D> get_handle_highlight_material(const Ref<Material> &p_handle_material) const;
 
 	virtual String get_gizmo_name() const;
 	virtual int get_priority() const;

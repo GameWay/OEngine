@@ -2732,17 +2732,24 @@ void Node3DEditorViewport::_sinput(const Ref<InputEvent> &p_event) {
 			int found_handle = -1;
 			bool found_handle_secondary = false;
 
-			for (int i = 0; i < gizmos.size(); i++) {
-				Ref<EditorNode3DGizmo> seg = gizmos[i];
-				if (seg.is_null()) {
-					continue;
-				}
+			if (_edit.gizmo.is_valid()) {
+				// Keep the dragged handle highlighted, even if the cursor is not exactly over it.
+				found_gizmo = _edit.gizmo;
+				found_handle = _edit.gizmo_handle;
+				found_handle_secondary = _edit.gizmo_handle_secondary;
+			} else {
+				for (int i = 0; i < gizmos.size(); i++) {
+					Ref<EditorNode3DGizmo> seg = gizmos[i];
+					if (seg.is_null()) {
+						continue;
+					}
 
-				seg->handles_intersect_ray(camera, _edit.mouse_pos, false, found_handle, found_handle_secondary);
+					seg->handles_intersect_ray(camera, _edit.mouse_pos, false, found_handle, found_handle_secondary);
 
-				if (found_handle != -1) {
-					found_gizmo = seg;
-					break;
+					if (found_handle != -1) {
+						found_gizmo = seg;
+						break;
+					}
 				}
 			}
 

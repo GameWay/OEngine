@@ -424,31 +424,46 @@ void EditorNode3DGizmo::add_handles(const Vector<Vector3> &p_handles, const Ref<
 	Instance ins;
 	Ref<ArrayMesh> mesh = memnew(ArrayMesh);
 
-	Array a;
-	a.resize(RSE::ARRAY_MAX);
-	a[RSE::ARRAY_VERTEX] = p_handles;
+	const Ref<Material> highlight_material = gizmo_plugin ? gizmo_plugin->get_handle_highlight_material(p_material) : Ref<StandardMaterial3D>();
+
+	Vector<Vector3> points;
 	Vector<Color> colors;
-	{
-		colors.resize(p_handles.size());
-		Color *w = colors.ptrw();
-		for (int i = 0; i < p_handles.size(); i++) {
-			int id = p_ids.is_empty() ? i : p_ids[i];
+	Vector<Vector3> hovered_points;
+	Vector<Color> hovered_colors;
+	for (int i = 0; i < p_handles.size(); i++) {
+		int id = p_ids.is_empty() ? i : p_ids[i];
+		const bool hovered = is_current_hover_gizmo && current_hover_handle == id && p_secondary == current_hover_handle_secondary;
 
-			Color col(1, 1, 1, 1);
-			if (is_handle_highlighted(id, p_secondary)) {
-				col = Color(0, 0, 1, 0.9);
-			}
-
-			if (!is_current_hover_gizmo || current_hover_handle != id || p_secondary != current_hover_handle_secondary) {
-				col.a = 0.8;
-			}
-
-			w[i] = col;
+		if (hovered && highlight_material.is_valid()) {
+			hovered_points.push_back(p_handles[i]);
+			hovered_colors.push_back(Color(1, 1, 1, 1));
+			continue;
 		}
+
+		Color col(1, 1, 1, 1);
+		if (is_handle_highlighted(id, p_secondary)) {
+			col = Color(0, 0, 1, 0.9);
+		}
+		if (!hovered) {
+			col.a = 0.8;
+		}
+		points.push_back(p_handles[i]);
+		colors.push_back(col);
 	}
-	a[RSE::ARRAY_COLOR] = colors;
-	mesh->add_surface_from_arrays(Mesh::PRIMITIVE_POINTS, a);
-	mesh->surface_set_material(0, p_material);
+
+	const auto add_points = [&mesh](const Vector<Vector3> &p_points, const Vector<Color> &p_colors, const Ref<Material> &p_points_material) {
+		if (p_points.is_empty()) {
+			return;
+		}
+		Array a;
+		a.resize(RSE::ARRAY_MAX);
+		a[RSE::ARRAY_VERTEX] = p_points;
+		a[RSE::ARRAY_COLOR] = p_colors;
+		mesh->add_surface_from_arrays(Mesh::PRIMITIVE_POINTS, a);
+		mesh->surface_set_material(mesh->get_surface_count() - 1, p_points_material);
+	};
+	add_points(points, colors, p_material);
+	add_points(hovered_points, hovered_colors, highlight_material);
 
 	if (p_billboard) {
 		float md = 0;
@@ -1038,6 +1053,25 @@ void EditorNode3DGizmoPlugin::create_handle_material(const String &p_name, bool 
 
 	materials[p_name] = Vector<Ref<StandardMaterial3D>>();
 	materials[p_name].push_back(handle_material);
+
+	Ref<StandardMaterial3D> highlight_material = handle_material->duplicate();
+	if (p_icon.is_valid()) {
+		highlight_material->set_albedo(Color(1.0, 0.89, 0.27));
+	} else {
+		// The default icon is colored, so it can't be tinted.
+		highlight_material->set_texture(StandardMaterial3D::TEXTURE_ALBEDO, EditorNode::get_singleton()->get_editor_theme()->get_icon(SNAME("Editor3DHandleHighlight"), EditorStringName(EditorIcons)));
+	}
+	// Draw over the other handles.
+	highlight_material->set_render_priority(MIN(handle_material->get_render_priority() + 1, (int)Material::RENDER_PRIORITY_MAX));
+	handle_highlight_materials[handle_material->get_instance_id()] = highlight_material;
+}
+
+Ref<StandardMaterial3D> EditorNode3DGizmoPlugin::get_handle_highlight_material(const Ref<Material> &p_handle_material) const {
+	if (p_handle_material.is_null()) {
+		return Ref<StandardMaterial3D>();
+	}
+	const Ref<StandardMaterial3D> *material = handle_highlight_materials.getptr(p_handle_material->get_instance_id());
+	return material ? *material : Ref<StandardMaterial3D>();
 }
 
 void EditorNode3DGizmoPlugin::add_material(const String &p_name, Ref<StandardMaterial3D> p_material) {
