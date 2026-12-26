@@ -31,14 +31,29 @@
 #pragma once
 
 #include "core/object/ref_counted.h"
+#include "core/templates/local_vector.h"
 
 class Camera3D;
+class EditorUndoRedoManager;
+class Node3D;
 
 class Gizmo3DHelper : public RefCounted {
 	GDCLASS(Gizmo3DHelper, RefCounted);
 
 	Variant initial_value;
 	Transform3D initial_transform;
+
+	struct LinkedNode {
+		ObjectID id;
+		Transform3D initial_global_transform;
+		Vector3 initial_position;
+	};
+	// Nodes using the resized resource in tree order, including the one being edited.
+	LocalVector<LinkedNode> linked_nodes;
+	ObjectID linked_source_id;
+
+	void _restore_linked_nodes();
+	void _add_linked_nodes_to_action(EditorUndoRedoManager *p_undo_redo);
 
 private:
 	void _cylinder_or_capsule_or_cone_frustum_set_handle(const Vector3 p_segment[2], int p_id, real_t &r_height, real_t &r_radius_top, real_t &r_radius_bottom, Vector3 &r_position, bool p_is_capsule, bool p_is_frustum);
@@ -54,6 +69,14 @@ public:
 	 * Cone frustum: A `Vector3` of the form `Vector3(radius_top, radius_bottom, height)`
 	 */
 	void initialize_handle_action(const Variant &p_initial_value, const Transform3D &p_initial_transform);
+	/**
+	 * Finds the other nodes of the edited scene whose `p_property` holds the same resource as in `p_node`.
+	 * Resizing the resource affects them too, so they have to be moved for the same side to stay in place.
+	 * Must be called after `initialize_handle_action()`.
+	 */
+	void link_nodes_sharing_resource(Node3D *p_node, const StringName &p_property);
+	/** Moves the linked nodes the same way as the edited node, given its new global position. */
+	void update_linked_nodes(const Vector3 &p_position);
 	void get_segment(Camera3D *p_camera, const Point2 &p_point, Vector3 *r_segment);
 
 	// Box

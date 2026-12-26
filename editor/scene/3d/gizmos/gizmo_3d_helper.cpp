@@ -32,13 +32,111 @@
 
 #include "core/input/input.h"
 #include "core/math/geometry_3d.h"
+#include "editor/editor_node.h"
 #include "editor/editor_undo_redo_manager.h"
 #include "editor/scene/3d/node_3d_editor_plugin.h"
 #include "scene/3d/camera_3d.h"
 
+// Opposite handles are kept at least 10 cm apart, so they can still be told apart on flat or empty shapes.
+static constexpr real_t MIN_HANDLE_EXTENT = 0.05;
+
+static real_t _get_handle_extent(real_t p_extent) {
+	return MAX(p_extent, MIN_HANDLE_EXTENT);
+}
+
+// How far the handle is displayed from the actual surface.
+static real_t _get_handle_gap(real_t p_extent) {
+	return _get_handle_extent(p_extent) - p_extent;
+}
+
 void Gizmo3DHelper::initialize_handle_action(const Variant &p_initial_value, const Transform3D &p_initial_transform) {
 	initial_value = p_initial_value;
 	initial_transform = p_initial_transform;
+	linked_nodes.clear();
+	linked_source_id = ObjectID();
+}
+
+void Gizmo3DHelper::link_nodes_sharing_resource(Node3D *p_node, const StringName &p_property) {
+	linked_nodes.clear();
+	linked_source_id = p_node->get_instance_id();
+
+	Node *edited_scene = EditorNode::get_singleton()->get_edited_scene();
+	const Ref<Resource> resource = p_node->get(p_property);
+	if (!edited_scene || resource.is_null()) {
+		return;
+	}
+
+	LocalVector<Node *> stack;
+	stack.push_back(edited_scene);
+	while (!stack.is_empty()) {
+		Node *node = stack[stack.size() - 1];
+		stack.resize(stack.size() - 1);
+		for (int i = node->get_child_count() - 1; i >= 0; i--) {
+			stack.push_back(node->get_child(i));
+		}
+
+		Node3D *node_3d = Object::cast_to<Node3D>(node);
+		if (!node_3d) {
+			continue;
+		}
+		if (node_3d != p_node) {
+			if (Ref<Resource>(node_3d->get(p_property)) != resource) {
+				continue;
+			}
+			// Changes to nodes which don't belong to this scene, or are not editable in it, would not be saved.
+			if (node != edited_scene && (!node->get_owner() || edited_scene->get_deepest_editable_node(node) != node)) {
+				continue;
+			}
+		}
+
+		LinkedNode linked;
+		linked.id = node_3d->get_instance_id();
+		linked.initial_global_transform = node_3d->get_global_transform();
+		linked.initial_position = node_3d->get_position();
+		linked_nodes.push_back(linked);
+	}
+
+	if (linked_nodes.size() < 2) {
+		linked_nodes.clear(); // The resource isn't shared.
+	}
+}
+
+void Gizmo3DHelper::update_linked_nodes(const Vector3 &p_position) {
+	if (p_position == initial_transform.origin) {
+		_restore_linked_nodes();
+		return;
+	}
+
+	// The resource is resized in local space, so the offset has to follow the rotation and scale of each node.
+	const Vector3 local_offset = initial_transform.affine_inverse().xform(p_position);
+	// Parents come before their children, so moving them doesn't displace already updated nodes.
+	for (const LinkedNode &linked : linked_nodes) {
+		Node3D *node = ObjectDB::get_instance<Node3D>(linked.id);
+		if (node) {
+			node->set_global_position(linked.initial_global_transform.xform(local_offset));
+		}
+	}
+}
+
+void Gizmo3DHelper::_restore_linked_nodes() {
+	for (const LinkedNode &linked : linked_nodes) {
+		Node3D *node = ObjectDB::get_instance<Node3D>(linked.id);
+		if (node) {
+			node->set_position(linked.initial_position);
+		}
+	}
+}
+
+void Gizmo3DHelper::_add_linked_nodes_to_action(EditorUndoRedoManager *p_undo_redo) {
+	// Local positions don't depend on the order in which the nodes are restored.
+	for (const LinkedNode &linked : linked_nodes) {
+		Node3D *node = ObjectDB::get_instance<Node3D>(linked.id);
+		if (!node || linked.id == linked_source_id || node->get_position() == linked.initial_position) {
+			continue;
+		}
+		p_undo_redo->add_do_property(node, "position", node->get_position());
+		p_undo_redo->add_undo_property(node, "position", linked.initial_position);
+	}
 }
 
 void Gizmo3DHelper::get_segment(Camera3D *p_camera, const Point2 &p_point, Vector3 *r_segment) {
@@ -56,7 +154,7 @@ Vector<Vector3> Gizmo3DHelper::box_get_handles(const Vector3 &p_box_size) {
 	Vector<Vector3> handles;
 	for (int i = 0; i < 3; i++) {
 		Vector3 ax;
-		ax[i] = p_box_size[i] / 2;
+		ax[i] = _get_handle_extent(p_box_size[i] / 2);
 		handles.push_back(ax);
 		handles.push_back(-ax);
 	}
@@ -91,6 +189,9 @@ void Gizmo3DHelper::box_set_handle(const Vector3 p_segment[2], int p_id, Vector3
 	axis_segment[1][axis] = -4096.0;
 	Vector3 ra, rb;
 	Geometry3D::get_closest_points_between_segments(axis_segment[0], axis_segment[1], p_segment[0], p_segment[1], ra, rb);
+
+	// Keep the size unchanged when grabbing a handle that is displayed away from the surface.
+	ra[axis] -= sign * _get_handle_gap(pos_end);
 
 	// Calculate new size.
 	r_box_size = initial_size;
@@ -129,6 +230,7 @@ void Gizmo3DHelper::box_commit_handle(const String &p_action_name, bool p_cancel
 
 	if (p_cancel) {
 		p_size_object->set(p_size_property, initial_value);
+		_restore_linked_nodes();
 		p_position_object->set(p_position_property, initial_transform.get_origin());
 		return;
 	}
@@ -136,6 +238,7 @@ void Gizmo3DHelper::box_commit_handle(const String &p_action_name, bool p_cancel
 	EditorUndoRedoManager *ur = EditorUndoRedoManager::get_singleton();
 	ur->create_action(p_action_name);
 	ur->add_do_property(p_size_object, p_size_property, p_size_object->get(p_size_property));
+	_add_linked_nodes_to_action(ur);
 	ur->add_do_property(p_position_object, p_position_property, p_position_object->get(p_position_property));
 	ur->add_undo_property(p_size_object, p_size_property, initial_value);
 	ur->add_undo_property(p_position_object, p_position_property, initial_transform.get_origin());
@@ -144,9 +247,9 @@ void Gizmo3DHelper::box_commit_handle(const String &p_action_name, bool p_cancel
 
 Vector<Vector3> Gizmo3DHelper::cylinder_get_handles(real_t p_height, real_t p_radius) {
 	Vector<Vector3> handles;
-	handles.push_back(Vector3(0, p_height * 0.5, 0));
-	handles.push_back(Vector3(0, p_height * -0.5, 0));
-	handles.push_back(Vector3(p_radius, 0, 0));
+	handles.push_back(Vector3(0, _get_handle_extent(p_height * 0.5), 0));
+	handles.push_back(Vector3(0, -_get_handle_extent(p_height * 0.5), 0));
+	handles.push_back(Vector3(_get_handle_extent(p_radius), 0, 0));
 	return handles;
 }
 
@@ -180,6 +283,9 @@ void Gizmo3DHelper::_cylinder_or_capsule_or_cone_frustum_set_handle(const Vector
 	Vector3 ra, rb;
 	Geometry3D::get_closest_points_between_segments(axis_vector * -4096, axis_vector * 4096, p_segment[0], p_segment[1], ra, rb);
 	float d = axis_vector.dot(ra);
+
+	// Keep the size unchanged when grabbing a handle that is displayed away from the surface.
+	d -= _get_handle_gap(p_id < 2 ? initial_height * 0.5 : (initial_radius_top + initial_radius_bottom) * 0.5);
 
 	// Snap to grid.
 	if (Node3DEditor::get_singleton()->is_snap_enabled()) {
@@ -250,6 +356,7 @@ void Gizmo3DHelper::cylinder_commit_handle(int p_id, const String &p_radius_acti
 	if (p_cancel) {
 		p_radius_object->set(p_radius_property, initial_value.operator Vector2().x);
 		p_height_object->set(p_height_property, initial_value.operator Vector2().y);
+		_restore_linked_nodes();
 		p_position_object->set(p_position_property, initial_transform.get_origin());
 		return;
 	}
@@ -260,6 +367,7 @@ void Gizmo3DHelper::cylinder_commit_handle(int p_id, const String &p_radius_acti
 	ur->add_undo_property(p_radius_object, p_radius_property, initial_value.operator Vector2().x);
 	ur->add_do_property(p_height_object, p_height_property, p_height_object->get(p_height_property));
 	ur->add_undo_property(p_height_object, p_height_property, initial_value.operator Vector2().y);
+	_add_linked_nodes_to_action(ur);
 	ur->add_do_property(p_position_object, p_position_property, p_position_object->get(p_position_property));
 	ur->add_undo_property(p_position_object, p_position_property, initial_transform.get_origin());
 	ur->commit_action();
@@ -267,9 +375,9 @@ void Gizmo3DHelper::cylinder_commit_handle(int p_id, const String &p_radius_acti
 
 Vector<Vector3> Gizmo3DHelper::cone_frustum_get_handles(real_t p_height, real_t p_radius_top, real_t p_radius_bottom) {
 	Vector<Vector3> handles;
-	handles.push_back(Vector3(0, p_height * 0.5, 0));
-	handles.push_back(Vector3(0, p_height * -0.5, 0));
-	handles.push_back(Vector3((p_radius_top + p_radius_bottom) / 2.0, 0, 0));
+	handles.push_back(Vector3(0, _get_handle_extent(p_height * 0.5), 0));
+	handles.push_back(Vector3(0, -_get_handle_extent(p_height * 0.5), 0));
+	handles.push_back(Vector3(_get_handle_extent((p_radius_top + p_radius_bottom) / 2.0), 0, 0));
 	return handles;
 }
 
@@ -288,6 +396,7 @@ void Gizmo3DHelper::cone_frustum_commit_handle(int p_id, const String &p_radius_
 		p_radius_top_object->set(p_radius_top_property, initial_value.operator Vector3().x);
 		p_radius_bottom_object->set(p_radius_bottom_property, initial_value.operator Vector3().y);
 		p_height_object->set(p_height_property, initial_value.operator Vector3().z);
+		_restore_linked_nodes();
 		p_position_object->set(p_position_property, initial_transform.get_origin());
 		return;
 	}
@@ -300,6 +409,7 @@ void Gizmo3DHelper::cone_frustum_commit_handle(int p_id, const String &p_radius_
 	ur->add_undo_property(p_radius_bottom_object, p_radius_bottom_property, initial_value.operator Vector3().y);
 	ur->add_do_property(p_height_object, p_height_property, p_height_object->get(p_height_property));
 	ur->add_undo_property(p_height_object, p_height_property, initial_value.operator Vector3().z);
+	_add_linked_nodes_to_action(ur);
 	ur->add_do_property(p_position_object, p_position_property, p_position_object->get(p_position_property));
 	ur->add_undo_property(p_position_object, p_position_property, initial_transform.get_origin());
 	ur->commit_action();

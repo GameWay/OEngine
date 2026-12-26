@@ -91,6 +91,7 @@ Variant MeshInstance3DGizmoPlugin::get_handle_value(const EditorNode3DGizmo *p_g
 
 void MeshInstance3DGizmoPlugin::begin_handle_action(const EditorNode3DGizmo *p_gizmo, int p_id, bool p_secondary) {
 	helper->initialize_handle_action(get_handle_value(p_gizmo, p_id, p_secondary), p_gizmo->get_node_3d()->get_global_transform());
+	helper->link_nodes_sharing_resource(p_gizmo->get_node_3d(), SNAME("mesh"));
 }
 
 void MeshInstance3DGizmoPlugin::set_handle(const EditorNode3DGizmo *p_gizmo, int p_id, bool p_secondary, Camera3D *p_camera, const Point2 &p_point) {
@@ -107,6 +108,7 @@ void MeshInstance3DGizmoPlugin::set_handle(const EditorNode3DGizmo *p_gizmo, int
 		capsule_mesh->set_height(height);
 		capsule_mesh->set_radius(radius);
 		mesh->set_global_position(position);
+		helper->update_linked_nodes(position);
 	}
 
 	const Ref<CylinderMesh> cylinder_mesh = mesh->get_mesh();
@@ -118,6 +120,7 @@ void MeshInstance3DGizmoPlugin::set_handle(const EditorNode3DGizmo *p_gizmo, int
 		cylinder_mesh->set_top_radius(radius_top);
 		cylinder_mesh->set_bottom_radius(radius_bottom);
 		mesh->set_global_position(position);
+		helper->update_linked_nodes(position);
 	}
 
 	const Ref<BoxMesh> box_mesh = mesh->get_mesh();
@@ -126,6 +129,7 @@ void MeshInstance3DGizmoPlugin::set_handle(const EditorNode3DGizmo *p_gizmo, int
 		helper->box_set_handle(segment, p_id, box_size, position);
 		box_mesh->set_size(box_size);
 		mesh->set_global_position(position);
+		helper->update_linked_nodes(position);
 	}
 }
 
