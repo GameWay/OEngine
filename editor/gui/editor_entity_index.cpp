@@ -67,8 +67,14 @@ Dictionary EditorEntityIndex::find_definition(const StringName &p_id, const Pack
 	if (p_id == StringName()) {
 		return result;
 	}
-	for (const EditorLanguage::EntityDefinition &entry : entries) {
-		if ((!p_catalog_paths.is_empty() && !p_catalog_paths.has(entry.path)) || !entry.fields.has("id") || String(entry.fields["id"]) != String(p_id)) {
+	// Scene scripts can call this every frame, so don't go through all the entries.
+	const Vector<int> *indices = entries_by_id.getptr(String(p_id));
+	if (!indices) {
+		return result;
+	}
+	for (const int index : *indices) {
+		const EditorLanguage::EntityDefinition &entry = entries[index];
+		if (!p_catalog_paths.is_empty() && !p_catalog_paths.has(entry.path)) {
 			continue;
 		}
 		if (!result.is_empty()) {
@@ -219,6 +225,7 @@ void EditorEntityIndex::add_duplicate_diagnostics(Vector<EditorLanguage::EntityD
 
 void EditorEntityIndex::_publish() {
 	entries.clear();
+	entries_by_id.clear();
 	diagnostics.clear();
 	for (const String &path : paths) {
 		const SourceCache *source = cache.getptr(path);
@@ -226,6 +233,9 @@ void EditorEntityIndex::_publish() {
 			continue;
 		}
 		for (const EditorLanguage::EntityDefinition &entry : source->entries) {
+			if (entry.fields.has("id")) {
+				entries_by_id[String(entry.fields["id"])].push_back(entries.size());
+			}
 			entries.push_back(entry);
 		}
 		for (const EditorLanguage::EntityDiagnostic &diagnostic : source->diagnostics) {

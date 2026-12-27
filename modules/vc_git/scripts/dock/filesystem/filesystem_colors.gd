@@ -30,7 +30,7 @@ var _letters := {}
 ## Repo-relative path -> status bits, from the last status (read by filesystem_menu.gd).
 var status_by_path := {}
 var _signature := ""
-## The FileSystem dock rebuilds its whole Tree on rescans and searches; a new root item means the colors are gone.
+## The FileSystem dock rebuilds its whole Tree on rescans; a new root item means the colors are gone.
 var _painted_root: TreeItem
 
 
@@ -44,7 +44,6 @@ func _ready() -> void:
 		return
 	_tree = trees[0]
 	_tree.draw.connect(_on_tree_draw)
-	_tree.item_collapsed.connect(func(_item: TreeItem) -> void: _paint.call_deferred())
 	var lists := dock.find_children("*", "ItemList", true, false)
 	if not lists.is_empty():
 		_list = lists[0]
@@ -125,7 +124,9 @@ func _on_tree_draw() -> void:
 		_paint.call_deferred()
 
 
-## Applies _colors to every row, restoring rows that were colored before but aren't changed any more.
+## Applies _colors to the rows, restoring rows that were colored before but aren't changed any more.
+## Collapsed and filtered out rows are painted too, so folding and searching don't need a repaint.
+## Folders without changes are skipped with everything in them: the tree can have tens of thousands of rows.
 func _paint() -> void:
 	if _tree == null or not is_instance_valid(_tree) or _tree.get_root() == null:
 		return
@@ -137,6 +138,9 @@ func _paint() -> void:
 		var path: Variant = item.get_metadata(0)
 		if path is String:
 			var color: Variant = _colors.get(path)
+			# A folder is colored whenever anything in it is, so an uncolored one has nothing to paint or restore.
+			if color == null and path.ends_with("/") and path != "res://" and not item.has_meta(META_ORIGINAL):
+				continue
 			if color != null:
 				if not item.has_meta(META_ORIGINAL):
 					item.set_meta(META_ORIGINAL, item.get_custom_color(0))

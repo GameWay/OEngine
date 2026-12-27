@@ -154,6 +154,15 @@ private:
 	};
 
 	HashMap<String, TreeItem *> folder_map;
+
+	// Checking whether a file is a link needs a disk access, which adds up when the tree is rebuilt.
+	struct FolderLinks {
+		uint64_t modified_time = 0;
+		int file_count = 0;
+		HashSet<String> links;
+	};
+	HashMap<String, FolderLinks> folder_links_cache;
+	const HashSet<String> &_get_linked_files(EditorFileSystemDirectory *p_dir, const Ref<DirAccess> &p_da);
 	HashMap<String, Color> folder_colors;
 	Dictionary assigned_folder_colors;
 

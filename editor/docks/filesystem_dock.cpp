@@ -239,6 +239,28 @@ Ref<Texture2D> FileSystemDock::_get_tree_item_icon(bool p_is_valid, const String
 	}
 }
 
+// Returns the names of the files in the folder that are links.
+const HashSet<String> &FileSystemDock::_get_linked_files(EditorFileSystemDirectory *p_dir, const Ref<DirAccess> &p_da) {
+	const String path = p_dir->get_path();
+	// Adding, removing or replacing a file changes the modification time of its folder.
+	const uint64_t modified_time = FileAccess::get_modified_time(path);
+	FolderLinks &cached = folder_links_cache[path];
+	if (modified_time == 0 || cached.modified_time != modified_time || cached.file_count != p_dir->get_file_count()) {
+		// The time is in whole seconds, so a folder that has just changed can change again without it being noticed.
+		const bool settled = OS::get_singleton()->get_unix_time() > modified_time + 2.0;
+		cached.modified_time = settled ? modified_time : 0;
+		cached.file_count = p_dir->get_file_count();
+		cached.links.clear();
+		for (int i = 0; i < p_dir->get_file_count(); i++) {
+			const String file = p_dir->get_file(i);
+			if (p_da->is_link(path.path_join(file))) {
+				cached.links.insert(file);
+			}
+		}
+	}
+	return cached.links;
+}
+
 void FileSystemDock::_create_tree(TreeItem *p_parent, EditorFileSystemDirectory *p_dir, const Vector<String> &p_uncollapsed_paths, const Vector<String> &p_selected_paths) {
 	// Create a tree item for the subdirectory.
 	TreeItem *subdirectory_item = tree->create_item(p_parent);
@@ -325,6 +347,7 @@ void FileSystemDock::_create_tree(TreeItem *p_parent, EditorFileSystemDirectory 
 		const int icon_size = get_theme_constant(SNAME("class_icon_size"), EditorStringName(Editor));
 		// Previews for files in collapsed folders are requested when the folder is expanded.
 		const bool files_shown = _is_tree_item_expanded(subdirectory_item);
+		const HashSet<String> &linked_files = _get_linked_files(p_dir, da);
 
 		for (const FileInfo &file_info : file_list) {
 			TreeItem *file_item = tree->create_item(subdirectory_item);
@@ -332,7 +355,7 @@ void FileSystemDock::_create_tree(TreeItem *p_parent, EditorFileSystemDirectory 
 			file_item->set_text(0, file_info.name);
 			file_item->set_structured_text_bidi_override(0, TextServer::STRUCTURED_TEXT_FILE);
 			file_item->set_icon(0, _get_tree_item_icon(!file_info.import_broken, file_info.type, file_info.icon_path));
-			if (da->is_link(file_metadata)) {
+			if (linked_files.has(file_info.name)) {
 				file_item->set_icon_overlay(0, get_editor_theme_icon(SNAME("LinkOverlay")));
 				// TRANSLATORS: This is a tooltip for a file that is a symbolic link to another file.
 				file_item->set_tooltip_text(0, vformat(TTR("Link to: %s"), da->read_link(file_metadata)));
@@ -4524,6 +4547,9 @@ void FileSystemDock::set_file_sort(FileSortOption p_file_sort) {
 		tree_button_sort->get_popup()->set_item_checked(i, (i == (int)p_file_sort));
 		file_list_button_sort->get_popup()->set_item_checked(i, (i == (int)p_file_sort));
 	}
+	if (file_sort == p_file_sort && tree->get_root()) {
+		return; // Already sorted this way, don't rebuild the tree.
+	}
 	file_sort = p_file_sort;
 
 	// Update everything needed.
@@ -4677,8 +4703,8 @@ void FileSystemDock::load_layout_from_config(const Ref<ConfigFile> &p_layout, co
 		ti_visit.push_back(item);
 
 		// BFS to uncollapse items (skipping those in favorites).
-		while (!ti_visit.is_empty()) {
-			TreeItem *curr_ti = ti_visit[0];
+		for (uint32_t i = 0; i < ti_visit.size(); i++) {
+			TreeItem *curr_ti = ti_visit[i];
 			const String &path = curr_ti->get_metadata(0);
 
 			if (uncollapsed_tis.has(path)) {
@@ -4693,7 +4719,6 @@ void FileSystemDock::load_layout_from_config(const Ref<ConfigFile> &p_layout, co
 			for (TreeItem *child_ti = curr_ti->get_first_child(); child_ti; child_ti = child_ti->get_next()) {
 				ti_visit.push_back(child_ti);
 			}
-			ti_visit.remove_at(0);
 		}
 	}
 
@@ -4730,8 +4755,8 @@ void FileSystemDock::load_layout_from_config(const Ref<ConfigFile> &p_layout, co
 				bool first_selection = true;
 
 				// BFS to select items (skipping those in favorites).
-				while (!ti_visit.is_empty()) {
-					TreeItem *curr_ti = ti_visit[0];
+				for (uint32_t i = 0; i < ti_visit.size(); i++) {
+					TreeItem *curr_ti = ti_visit[i];
 					const String &path = curr_ti->get_metadata(0);
 
 					if (dirs_to_select.has(path)) {
@@ -4753,7 +4778,6 @@ void FileSystemDock::load_layout_from_config(const Ref<ConfigFile> &p_layout, co
 							ti_visit.push_back(child_ti);
 						}
 					}
-					ti_visit.remove_at(0);
 				}
 
 				if (display_mode != DISPLAY_MODE_TREE_ONLY) {

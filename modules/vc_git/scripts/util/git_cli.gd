@@ -22,6 +22,13 @@ static var command_log: Array = []
 ## Bumped on every append, so the console can cheaply tell whether to redraw.
 static var command_log_revision := 0
 
+## Commands that only read refs, whose answer can't change while nothing else runs. Not `status` or `diff`: files change without git.
+const FRAME_CACHED := ["symbolic-ref", "rev-parse", "for-each-ref"]
+## argv -> execute() result of the FRAME_CACHED commands run on the main thread in _frame_cache_frame. Starting a process takes
+## ~70 ms on Windows, and at startup every panel asks for the same branch, upstream and folders in one frame.
+static var _frame_cache: Dictionary = {}
+static var _frame_cache_frame := -1
+
 static var _saved_env: Dictionary = {}
 ## Jobs whose thread hasn't been joined yet; shutdown() kills and joins them.
 static var _active_jobs: Array = []
@@ -29,7 +36,7 @@ static var _active_jobs: Array = []
 
 ## Runs `git <args>` in repo_root: {"exit_code", "text"}. include_stderr appends stderr (and logs to command_log) — for mutating commands whose error text matters; parsed read-only output leaves it off.
 static func run(repo_root: String, args: Array, include_stderr: bool = false) -> Dictionary:
-	var result := execute("git", argv(repo_root, args))
+	var result := _execute_frame_cached(repo_root, args)
 	var text: String = result["out"].get_string_from_utf8()
 	if include_stderr:
 		var err: String = result["err"].get_string_from_utf8()
@@ -38,10 +45,33 @@ static func run(repo_root: String, args: Array, include_stderr: bool = false) ->
 	return { "exit_code": result["exit_code"], "text": text }
 
 
+## execute() that answers a FRAME_CACHED command repeated within one frame from memory. Any other command run() on the main thread may change refs, so it empties the cache.
+static func _execute_frame_cached(repo_root: String, args: Array) -> Dictionary:
+	if OS.get_thread_caller_id() != OS.get_main_thread_id():
+		return execute("git", argv(repo_root, args))
+	var read_only: bool = args[0] in FRAME_CACHED or args == ["remote", "-v"]
+	# `symbolic-ref HEAD <ref>` writes: only the forms that ask for HEAD are reads.
+	if args[0] == "symbolic-ref" and args[-1] != "HEAD":
+		read_only = false
+	if not read_only:
+		_frame_cache.clear()
+		return execute("git", argv(repo_root, args))
+	var frame := Engine.get_process_frames()
+	if frame != _frame_cache_frame:
+		_frame_cache.clear()
+		_frame_cache_frame = frame
+	var key := US.join(argv(repo_root, args))
+	if not _frame_cache.has(key):
+		_frame_cache[key] = execute("git", argv(repo_root, args))
+	return _frame_cache[key]
+
+
 ## Starts `git <args>` on a worker thread and returns a Job; `await job.finished` yields the same {"exit_code", "text", "cancelled"} shape as run() (stderr always included). For network operations, which would otherwise freeze the editor.
 static func start(repo_root: String, args: Array, log_to_console := true) -> Job:
 	var job := Job.new()
+	_frame_cache.clear()
 	job.finished.connect(func(result: Dictionary) -> void:
+		_frame_cache.clear() # connected first, so whoever awaits the job reads the new state
 		_active_jobs.erase(job)
 		if log_to_console:
 			record(args, result["exit_code"], result["text"])

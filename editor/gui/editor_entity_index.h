@@ -55,6 +55,7 @@ class EditorEntityIndex : public Node {
 	HashMap<String, String> open_sources;
 	HashMap<String, EditorLanguage *> open_languages;
 	Vector<EditorLanguage::EntityDefinition> entries;
+	HashMap<String, Vector<int>> entries_by_id; // Indices into entries, for find_definition().
 	Vector<EditorLanguage::EntityDiagnostic> diagnostics;
 	int next_path = 0;
 	bool indexing = false;
