@@ -909,21 +909,17 @@ bool Node::can_process() const {
 }
 
 bool Node::_can_process(bool p_paused) const {
-	ProcessMode process_mode;
-
 	if (!is_inside_tree()) {
 		return false;
 	}
-	bool is_suspended = data.tree->is_suspended() && !data.ignore_suspend;
-	if (data.process_mode == PROCESS_MODE_INHERIT) {
-		if (!data.process_owner) {
-			process_mode = is_suspended ? PROCESS_MODE_DISABLED : PROCESS_MODE_PAUSABLE;
-		} else {
-			process_mode = data.process_owner->data.process_mode;
-		}
-	} else {
-		process_mode = is_suspended ? PROCESS_MODE_DISABLED : data.process_mode;
+
+	// Nodes that inherit their process mode also inherit whether they ignore suspension.
+	const Node *mode_owner = data.process_mode == PROCESS_MODE_INHERIT ? data.process_owner : this;
+	if (data.tree->is_suspended() && !data.ignore_suspend && !(mode_owner && mode_owner->data.ignore_suspend)) {
+		return false;
 	}
+
+	const ProcessMode process_mode = mode_owner ? mode_owner->data.process_mode : PROCESS_MODE_PAUSABLE;
 
 	// The owner can't be set to inherit, must be a bug.
 	ERR_FAIL_COND_V(process_mode == PROCESS_MODE_INHERIT, false);

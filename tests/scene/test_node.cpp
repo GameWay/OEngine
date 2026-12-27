@@ -1053,4 +1053,40 @@ TEST_CASE("[SceneTree][Node] Test the process priority") {
 	memdelete(node4);
 }
 
+TEST_CASE("[SceneTree][Node] Suspended tree") {
+	SceneTree *tree = SceneTree::get_singleton();
+
+	Node *inheriting = memnew(Node);
+	tree->get_root()->add_child(inheriting);
+
+	Node *always = memnew(Node);
+	always->set_process_mode(Node::PROCESS_MODE_ALWAYS);
+	tree->get_root()->add_child(always);
+	Node *always_child = memnew(Node);
+	always->add_child(always_child);
+
+	Node *ignoring = memnew(Node);
+	ignoring->set_process_mode(Node::PROCESS_MODE_ALWAYS);
+	ignoring->set_ignore_suspend(true);
+	tree->get_root()->add_child(ignoring);
+	Node *ignoring_child = memnew(Node);
+	ignoring->add_child(ignoring_child);
+
+	tree->set_suspend(true);
+	CHECK_FALSE(inheriting->can_process());
+	CHECK_FALSE(always->can_process());
+	CHECK_FALSE(always_child->can_process());
+	CHECK(ignoring->can_process());
+	CHECK(ignoring_child->can_process());
+
+	tree->set_suspend(false);
+	CHECK(inheriting->can_process());
+	CHECK(always->can_process());
+	CHECK(always_child->can_process());
+
+	memdelete(ignoring);
+	memdelete(always);
+	memdelete(inheriting);
+}
+
 } // namespace TestNode
