@@ -31,12 +31,14 @@
 #pragma once
 
 #include "core/io/dir_access.h"
+#include "core/io/resource_importer.h"
 #include "core/io/resource_loader_constants.h"
 #include "core/os/semaphore.h"
 #include "core/os/thread.h"
 #include "core/os/thread_safe.h"
 #include "core/templates/hash_set.h"
 #include "core/templates/safe_refcount.h"
+#include "core/object/worker_thread_pool.h"
 #include "scene/main/node.h"
 
 class ResourceFormatImporter;
@@ -274,6 +276,46 @@ class EditorFileSystem : public Node {
 
 	void _update_extensions();
 
+	struct ReimportJob {
+		String path;
+		Ref<ResourceImporter> importer;
+		bool keep = false; // The "keep" or "skip" importer is used, there is nothing to import.
+		HashMap<StringName, Variant> params;
+		List<ResourceImporter::ImportOption> options;
+		ResourceUID::ID uid = ResourceUID::INVALID_ID;
+		String group_file;
+		Variant generator_parameters;
+
+		String base_path; // Base path of the imported files.
+		List<String> import_variants;
+		List<String> gen_files;
+		Variant metadata;
+		Error error = OK;
+	};
+
+	Error _prepare_reimport(const String &p_file, const HashMap<StringName, Variant> &p_custom_options, const String &p_custom_importer, const Variant *p_generator_parameters, ReimportJob &r_job);
+	Error _finish_reimport(const ReimportJob &p_job, bool p_update_file_system);
+
+	// Imports textures on a thread, without blocking the editor. The thread only writes to a temporary directory,
+	// everything else is done on the main thread once it is finished.
+	struct BackgroundReimport : public ReimportJob {
+		WorkerThreadPool::TaskID task = WorkerThreadPool::INVALID_TASK_ID;
+		uint64_t source_modified_time = 0;
+		String import_file_md5;
+	};
+
+	HashMap<String, HashMap<StringName, Variant>> background_reimport_queue;
+	BackgroundReimport *background_reimport = nullptr;
+	bool background_reimport_save_cache = false;
+	bool reimporting_single_file = false;
+
+	static String _get_background_reimport_dir();
+	static void _clear_background_reimport_dir();
+	static void _background_reimport_thread(void *p_userdata);
+	void _start_background_reimport();
+	void _finish_background_reimport();
+	void _abort_background_reimports();
+
 	Error _reimport_file(const String &p_file, const HashMap<StringName, Variant> &p_custom_options = HashMap<StringName, Variant>(), const String &p_custom_importer = String(), Variant *generator_parameters = nullptr, bool p_update_file_system = true);
 	Error _reimport_group(const String &p_group_file, const Vector<String> &p_files);
 
@@ -405,6 +447,11 @@ public:
 
 	void reimport_files(const Vector<String> &p_files);
 	Error reimport_append(const String &p_file, const HashMap<StringName, Variant> &p_custom_options, const String &p_custom_importer, Variant p_generator_parameters);
+
+	// Changes import parameters of the files and reimports them on a thread. Only for importers which support threads and don't generate files.
+	void reimport_files_in_background(const HashMap<String, HashMap<StringName, Variant>> &p_files);
+	bool is_reimporting_in_background(const String &p_file) const;
+	void update_background_reimports();
 
 	void reimport_file_with_custom_parameters(const String &p_file, const String &p_importer, const HashMap<StringName, Variant> &p_custom_params);
 

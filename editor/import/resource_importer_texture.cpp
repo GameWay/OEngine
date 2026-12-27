@@ -88,13 +88,20 @@ void ResourceImporterTexture::update_imports() {
 	}
 
 	MutexLock lock(mutex);
-	Vector<String> to_reimport;
+	HashMap<String, HashMap<StringName, Variant>> to_reimport;
+	HashMap<StringName, MakeInfo> postponed;
 
 	if (make_flags.is_empty()) {
 		return;
 	}
 
 	for (const KeyValue<StringName, MakeInfo> &E : make_flags) {
+		if (EditorFileSystem::get_singleton()->is_reimporting_in_background(E.key)) {
+			// Check again with the new settings when it's finished.
+			postponed[E.key] = E.value;
+			continue;
+		}
+
 		Ref<ConfigFile> cf;
 		cf.instantiate();
 		String src_path = String(E.key) + ".import";
@@ -102,15 +109,14 @@ void ResourceImporterTexture::update_imports() {
 		Error err = cf->load(src_path);
 		ERR_CONTINUE(err != OK);
 
-		bool changed = false;
+		HashMap<StringName, Variant> changes;
 
 		if (E.value.flags & MAKE_NORMAL_FLAG && int(cf->get_value("params", "compress/normal_map")) == 0) {
 			print_line(
 					vformat(TTR("%s: Texture detected as used as a normal map in 3D. Enabling red-green texture compression to reduce memory usage (blue channel is discarded)."),
 							String(E.key)));
 
-			cf->set_value("params", "compress/normal_map", 1);
-			changed = true;
+			changes["compress/normal_map"] = 1;
 		}
 
 		if (E.value.flags & MAKE_ROUGHNESS_FLAG && int(cf->get_value("params", "roughness/mode")) == 0) {
@@ -118,16 +124,15 @@ void ResourceImporterTexture::update_imports() {
 					vformat(TTR("%s: Texture detected as used as a roughness map in 3D. Enabling roughness limiter based on the detected associated normal map at %s."),
 							String(E.key), E.value.normal_path_for_roughness));
 
-			cf->set_value("params", "roughness/mode", E.value.channel_for_roughness + 2);
-			cf->set_value("params", "roughness/src_normal", E.value.normal_path_for_roughness);
-			changed = true;
+			changes["roughness/mode"] = E.value.channel_for_roughness + 2;
+			changes["roughness/src_normal"] = E.value.normal_path_for_roughness;
 		}
 
 		if (E.value.flags & MAKE_3D_FLAG && bool(cf->get_value("params", "detect_3d/compress_to"))) {
 			const int compress_to = cf->get_value("params", "detect_3d/compress_to");
 
 			// 3D detected, disable the callback.
-			cf->set_value("params", "detect_3d/compress_to", 0);
+			changes["detect_3d/compress_to"] = 0;
 
 			String compress_string;
 			if (compress_to == 1) {
@@ -155,10 +160,10 @@ void ResourceImporterTexture::update_imports() {
 					}
 				}
 
-				cf->set_value("params", "compress/mode", COMPRESS_VRAM_COMPRESSED);
+				changes["compress/mode"] = COMPRESS_VRAM_COMPRESSED;
 
 			} else if (compress_to == 2) {
-				cf->set_value("params", "compress/mode", COMPRESS_BASIS_UNIVERSAL);
+				changes["compress/mode"] = COMPRESS_BASIS_UNIVERSAL;
 				compress_string = "Basis Universal";
 			}
 
@@ -166,20 +171,18 @@ void ResourceImporterTexture::update_imports() {
 					vformat(TTR("%s: Texture detected as used in 3D. Enabling mipmap generation and setting the texture compression mode to %s."),
 							String(E.key), compress_string));
 
-			cf->set_value("params", "mipmaps/generate", true);
-			changed = true;
+			changes["mipmaps/generate"] = true;
 		}
 
-		if (changed) {
-			cf->save(src_path);
-			to_reimport.push_back(E.key);
+		if (!changes.is_empty()) {
+			to_reimport[E.key] = changes;
 		}
 	}
 
-	make_flags.clear();
+	make_flags = postponed;
 
 	if (!to_reimport.is_empty()) {
-		EditorFileSystem::get_singleton()->reimport_files(to_reimport);
+		EditorFileSystem::get_singleton()->reimport_files_in_background(to_reimport);
 	}
 }
 

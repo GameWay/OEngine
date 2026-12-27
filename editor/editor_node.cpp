@@ -982,6 +982,7 @@ void EditorNode::_notification(int p_what) {
 
 			ResourceImporterTexture::get_singleton()->update_imports();
 			ResourceImporterStreamedTexture::get_singleton()->update_imports();
+			EditorFileSystem::get_singleton()->update_background_reimports();
 
 			if (requested_first_scan) {
 				requested_first_scan = false;
