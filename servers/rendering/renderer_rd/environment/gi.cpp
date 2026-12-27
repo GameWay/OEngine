@@ -1205,6 +1205,11 @@ void GI::SDFGI::update(RID p_env, const Vector3 &p_world_position) {
 
 	for (SDFGI::Cascade &cascade : cascades) {
 		cascade.dirty_regions = Vector3i();
+		if (!p_world_position.is_finite()) {
+			// Converting NaN or infinity to integers would make the scrolling loops below endless.
+			// Keep the cascades where they are until the camera is valid again.
+			continue;
+		}
 		// Scrolls by whole probe intervals of this cascade.
 		int32_t drag_margin = (cascade_size / cascade.probe_divisor) / 2;
 
